@@ -1237,3 +1237,9 @@ type: log
 - 검색 DB: reindex.request 만들지 못함(J:\MCP\ai-vault-mcp\data 폴더 접근 거부). 사용자가 직접 만들거나 다음 세션에서 요청 필요
 - 커밋 대상 파일(코워크 방식, 커밋하지 않음): 0 wiki/쟁점/출장 이동시간과 근로시간.md, 0 wiki/쟁점/_index.md, 0 wiki/log.md
 - 커밋 메시지 초안: "wiki: 출장 이동시간과 근로시간 쟁점에 장거리 이동 적용 예·행정해석 관계 반영" + Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+## [2026-11-27] review | 출장 이동시간과 근로시간 reviewed 전환, 앞 항목 색인·커밋 후속 | Claude Opus 5.5
+- 근거: 사용자 "페이지는 reviewed로 변경"(2026-11-27, 내용을 확인한 뒤 Claude Code에서 지시)
+- 갱신: [[출장 이동시간과 근로시간]] 머리말 status draft → reviewed, reviewed_at 2026-11-27. 본문 변경 없음
+- 앞 query 항목 후속: reindex.request를 Claude Code에서 생성(16:15), 커밋 대상 3개 파일 커밋(abd627a)
+- 검색 DB: reindex.request 생성
