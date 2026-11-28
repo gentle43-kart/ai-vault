@@ -1243,3 +1243,10 @@ type: log
 - 갱신: [[출장 이동시간과 근로시간]] 머리말 status draft → reviewed, reviewed_at 2026-11-27. 본문 변경 없음
 - 앞 query 항목 후속: reindex.request를 Claude Code에서 생성(16:15), 커밋 대상 3개 파일 커밋(abd627a)
 - 검색 DB: reindex.request 생성
+
+## [2026-11-29] schema | CLAUDE.md 노션 범위 제한 검색 규칙 추가 | Claude Opus 5.5
+- 등급: ②(규칙 추가). 승인: 사용자 "둘 다 반영"(2026-11-29, 메모리와 CLAUDE.md에 노션 범위 제한 검색 방안을 반영할지 물은 데 대한 답)
+- 변경: "Claude에 추가로 적용되는 사항" 끝에 '노션 범위 제한 검색' 항목 추가. 업무 질문 시 자료창고 다음에 노션 「심의기준,해석,사례 등」·「자료(업무,개인)」 아래만 검색(개인자료(지식,정보,단어,경제,신앙) 제외), 2차 자료 표시, notion_notes 사본(9-23)과 겹치면 노션 최신본, 큰 페이지 전체 fetch 금지 등 효율 조건, 위키 자동 반영 없음
+- 같은 규칙을 Claude Code 전역 메모리(notion-scoped-search)에도 저장
+- 백업: Claude outputs/schema_backup/CLAUDE_v1.57_20261129.md
+- 검증: vault_check.py --skip-verify 위반 0
