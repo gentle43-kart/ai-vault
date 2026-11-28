@@ -7,7 +7,7 @@ description: "국회에 발의된 방송·통신·시청각 관련 법률안을 
 
 정본 폴더: `J:\AI 자료\4 스킬, 프로젝트\assembly-bill-monitor` (SKILL.md·CHANGELOG.md 정본. 이 파일은 `~/.claude/skills`에 둔 사본이다)
 프로그램 폴더: `J:\AI 자료\4 스킬, 프로젝트\assembly-bill-monitor\national_assembly_monitor` (설명: 그 폴더의 README.md)
-관심 키워드는 `config\keywords.yaml`(기본: 방송·통신·시청각), 인증키는 `.env`의 `ASSEMBLY_API_KEY`. 키 값은 읽거나 출력하지 않는다.
+관심 키워드는 `config\keywords.yaml`(기본: 방송·시청각·정보통신망·전기통신사업), 인증키는 `.env`의 `ASSEMBLY_API_KEY`. 키 값은 읽거나 출력하지 않는다.
 
 ## 원칙 (가장 중요)
 - 이 도구의 목적은 **국회가 쓴 문장을 그대로 보여주는 것**이다. `제안이유 및 주요내용`은 파일에서 읽은 그대로 옮긴다. 줄이거나, 다듬거나, 요약하거나, 해석을 섞지 않는다.
