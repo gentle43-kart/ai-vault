@@ -3,8 +3,8 @@
 # 읽는 주체: Claude(ingest·lint), 검색 색인기(search.db), MCP 서버(로컬·원격), ChatGPT
 # 수정 절차는 AGENTS.md 2.1절을 따른다(①직접 반영 ②승인 후 Claude 반영 ③개별 승인). 다른 AI는 수정하지 않는다.
 
-version: "1.72"
-updated: 2026-11-26
+version: "1.73"
+updated: 2026-11-30
 root: "J:/AI 자료"
 
 # ── 필드 정의 ─────────────────────────────────────────────
@@ -963,6 +963,48 @@ sources:
       정보명·URL·신청자명·처리비고에 개인정보나 불법·유해 사이트 주소가 들어 있을 수 있는 내부자료로 등록했고(사용자 승인 2026-09-28)
       classification_confirmed·remote_allowed는 설정하지 않았으며 검색 색인에서 뺐다. 집계는 Claude outputs/telecom_stats.py로 하며
       AGENTS.md 7.1 "통신심의 통계" 기준을 따른다(2026-09-28 등록).
+
+  # ── 기타 자료 (2 data_csv/기타 자료, 2026-11-30 신설, 파일 단위로 등록) ──
+  - id: retrial_status
+    path: "2 data_csv/기타 자료/01 방송심의 재심 현황.xlsx"
+    layer: normalized
+    type: statistics
+    searchable: false
+    ingest: search_only
+    raw_source: ""
+    period: "원심 의결 2008.10.~2024.11., 재심 2008.12.~2026.5."
+    classification: public
+    notes: >
+      방송심의 재심 현황 편집·취합본. 전체취합 시트 114건과 팀별·통계 시트. 재심 의견·재심 의결일은 심의위원회의 것으로 보이나 회의록과 대조하지 않았다(추론).
+      통계 시트의 인용 19건은 전체에서 기각을 뺀 값이라 각하 2건과 취하 1건이 들어 있다.
+      xlsx는 색인 대상이 아니어서 searchable: false. 보안등급은 사용자 기본값(public)에 따르고 원격은 허용하지 않음(2026-11-30 등록).
+
+  - id: retrial_kcc_decisions
+    path: "2 data_csv/기타 자료/방송심의_재심_의결현황.xlsx"
+    layer: normalized
+    type: statistics
+    searchable: false
+    ingest: search_only
+    raw_source: ""
+    period: "2010.7.8.~2024.6.21."
+    classification: public
+    notes: >
+      방통위 회의의 재심 의결 99행 취합본(의결일·차수·의안번호·재심 내용). 의안번호는 방통위 번호이므로 심의위원회 의결번호와 구분한다.
+      xlsx는 색인 대상이 아니어서 searchable: false. 보안등급은 사용자 기본값(public)에 따르고 원격은 허용하지 않음(2026-11-30 등록).
+
+  - id: retrial_comparison
+    path: "2 data_csv/기타 자료/재심_전체취합_비교결과.xlsx"
+    layer: normalized
+    type: notes
+    searchable: false
+    ingest: search_only
+    raw_source: ""
+    period: "2008~2025"
+    classification: public
+    notes: >
+      retrial_status와 retrial_kcc_decisions를 비교한 2차 정리 자료. 결론의 단독 근거로 쓰지 않는다.
+      내용 불일치 시트의 각하·기각 차이는 심의위원회 의견과 방통위 의결의 차이일 수 있어 오류로 단정하지 않는다.
+      xlsx는 색인 대상이 아니어서 searchable: false. 보안등급은 사용자 기본값(public)에 따르고 원격은 허용하지 않음(2026-11-30 등록).
 
   # ── 원본 (3 source_raw) ──────────────────────────────────
   - id: raw_all

@@ -1250,3 +1250,11 @@ type: log
 - 같은 규칙을 Claude Code 전역 메모리(notion-scoped-search)에도 저장
 - 백업: Claude outputs/schema_backup/CLAUDE_v1.57_20261129.md
 - 검증: vault_check.py --skip-verify 위반 0
+
+## [2026-11-30] schema | SOURCE_REGISTRY v1.73: 2 data_csv/기타 자료 폴더 신설, 재심 자료 3건 등록 | Claude Opus 5.5
+- 등급: ①(새 id 추가). 근거: 사용자 "이런 기타 자료 넣을 수 있는 폴더 하나 만들어줘"(2026-11-30). 폴더는 Claude가 만들고 파일 3개는 사용자가 직접 넣음("직접 넣을게"). 넣은 파일이 앞서 검토한 파일과 같음을 SHA-256 앞 16자리로 확인
+- 추가 id(파일 단위): retrial_status(01 방송심의 재심 현황.xlsx), retrial_kcc_decisions(방송심의_재심_의결현황.xlsx), retrial_comparison(재심_전체취합_비교결과.xlsx). classification: public은 사용자 기본값(public)에 따름, classification_confirmed·remote_allowed는 설정하지 않음, xlsx는 색인 대상이 아니어서 searchable: false
+- 확인한 점: 통계 시트의 인용 19건에 각하 2건·취하 1건 포함(이를 빼면 16건: 인용 10, 제재 변경 6). 재심 의결일이 두 칸에서 다른 건은 순번 23(2013.10.11./10.1.)과 순번 114(2026.5.17./5.11.)이며 어느 쪽이 맞는지는 미확인. 순번 20·21은 취합본 '각하', 방통위 회의록(39383~39389행) '기각'이며 심의위원회 회의록과는 미대조
+- 하지 않은 것(사용자 승인 전): 검색용 CSV 추가, 문서 페이지 작성, [[방송법 제100조]] 3.3.1절 보완, csv_baseline.json 갱신
+- 검증: vault_check.py --skip-verify 레지스트리 위반 0, exit=1(새 파일 3개가 CSV 기준값에 없음. 기존 파일의 변경은 없음)
+- 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.72_20261130.yaml
