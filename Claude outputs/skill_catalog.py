@@ -8,6 +8,7 @@
 사용: python skill_catalog.py [--check]  (--check는 파일을 쓰지 않고, 문제가 있으면 exit 1)
 표준 라이브러리만 쓴다. 출력에 실행 시각을 넣지 않아 내용이 바뀔 때만 git 변경이 생긴다.
 변경(2026-11-27, Claude Opus 5.5): 부록 스크립트와 비교할 파일을 고를 때 '_'로 시작하는 폴더(_백업_…, _to_delete) 안의 사본을 뒤로 보낸다(전에는 백업 판과 비교되어 스크립트 불일치로 잘못 표시됨). 같은 '_' 폴더는 별도 스킬·양식으로도 세지 않는다.
+변경(2026-11-30, Claude Opus 5.5): `정본:`에 자료창고 밖의 절대경로를 쓸 수 있게 했다. 이런 문서는 전체 경로로 표시하고, 커밋 여부는 그 파일이 있는 저장소에서 확인한다(전에는 git 확인이 실패해 미커밋 0개로 잘못 표시될 수 있었음). git 확인에 실패하면 상태 칸에 적는다.
 카탈로그 내용이 바뀌면 `MCP/ai-vault-mcp/data/reindex.request`를 만들어 색인을 요청한다. reindex.failed가 있으면 요청하지 않고 알린다.
 """
 from __future__ import annotations
@@ -59,7 +60,7 @@ def changelog_version(path: Path) -> str:
 
 
 def changelog_meta(path: Path) -> dict:
-    """CHANGELOG 줄머리의 `버전:`, `정본:`(4 스킬, 프로젝트 기준 경로), `주의:`를 읽는다."""
+    """CHANGELOG 줄머리의 `버전:`, `정본:`(4 스킬, 프로젝트 기준 경로. 자료창고 밖이면 절대경로), `주의:`를 읽는다."""
     text = path.read_text(encoding="utf-8-sig")
     ver = re.search(r"^버전:\s*(.+?)\s*$", text, re.M)
     title = re.search(r"^이름:\s*(.+?)\s*$", text, re.M)
@@ -212,13 +213,21 @@ def structure_doc(folder: Path, forms: list[Path]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def uncommitted(paths: list[Path]) -> list[str]:
-    if not paths:
-        return []
-    args = ["git", "-c", "core.autocrlf=true", "-c", "core.quotepath=false", "-C", str(VAULT),
-            "status", "--porcelain", "--"] + [str(p) for p in paths]
-    res = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
-    return [Path(line[3:].strip('"')).name for line in res.stdout.splitlines()]
+def uncommitted(paths: list[Path]) -> tuple[list[str], list[str]]:
+    """커밋하지 않은 파일 이름과, git 상태를 확인하지 못한 위치를 돌려준다.
+    자료창고 밖의 파일은 그 파일이 있는 폴더의 저장소에서 확인한다."""
+    groups: dict[Path, list[Path]] = {}
+    for p in paths:
+        groups.setdefault(VAULT if p.is_relative_to(VAULT) else p.parent, []).append(p)
+    names, failed = [], []
+    for base, group in groups.items():
+        args = ["git", "-c", "core.autocrlf=true", "-c", "core.quotepath=false", "-C", str(base),
+                "status", "--porcelain", "--"] + [str(p) for p in group]
+        res = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
+        if res.returncode:
+            failed.append(base.name)
+        names += [Path(line[3:].strip('"')).name for line in res.stdout.splitlines()]
+    return names, failed
 
 
 def skill_name(text: str, folder: Path) -> str:
@@ -268,7 +277,9 @@ def inspect(folder: Path) -> tuple[dict, str]:
     if missing:
         problems.append("정본 문서 없음: " + ", ".join(missing))
     problems += meta["notes"]
-    dirty = uncommitted([folder] + [d for d in docs if d.is_file()])
+    dirty, git_failed = uncommitted([folder] + [d for d in docs if d.is_file()])
+    if git_failed:
+        problems.append("git 상태 확인 실패: " + ", ".join(git_failed))
     info = {"name": name, "folder": folder, "is_skill": is_skill, "version": version, "forms": forms, "docs": docs,
             "installs": len(installs), "same": len(same), "scripts": total, "bad": bad, "extras": extras,
             "problems": problems, "dirty": dirty, "doc_path": doc_path}
@@ -281,7 +292,7 @@ def catalog(items: list[dict]) -> str:
            "|---|---|---|---|---|---|---|---|---|---|"]
     for i in items:
         forms = "<br>".join(f.relative_to(ROOT).as_posix() for f in i["forms"]) or "-"
-        docs = "<br>".join(d.name for d in i["docs"]) or "-"
+        docs = "<br>".join(d.name if d.is_relative_to(VAULT) else d.as_posix() for d in i["docs"]) or "-"
         scripts = f"{i['scripts'] - len(i['bad'])}/{i['scripts']} 일치" if i["scripts"] else "-"
         installs = f"{i['same']}/{i['installs']} 일치" if i["is_skill"] else "해당 없음"
         extras = "<br>".join(i["extras"]) or "-"
