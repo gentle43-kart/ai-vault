@@ -335,7 +335,7 @@ class ToolCheckTest(unittest.TestCase):
         check = cc.exec_args("codex", ["--disable", "shell_tool"], "C:/모델.json", "W", ["EXTRA"])
         self.assertIn('model_catalog_json="C:/모델.json"', real)
         self.assertEqual([a for a in check if a != "EXTRA"], real)
-        self.assertEqual(real[real.index("-m") + 1], "gpt-6.2-astra")
+        self.assertEqual(real[real.index("-m") + 1], "gpt-6.2-sol")
 
     def test_real_run_never_starts_if_check_fails(self):
         with mock.patch.object(cc, "isolation_flags", return_value=[]), \

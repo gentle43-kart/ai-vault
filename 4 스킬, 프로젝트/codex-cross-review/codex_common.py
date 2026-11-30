@@ -24,7 +24,7 @@ from pathlib import Path
 VAULT = Path(r"J:\AI 자료")
 INDEXER_DIR = Path(r"J:\MCP\ai-vault-mcp")
 TIMEOUT_SEC = 400
-MODEL = "gpt-6.2-astra"   # 사용자 승인 2026-11-30. 다른 모델은 차단 뒤에도 exec 등이 남을 수 있다
+MODEL = "gpt-6.2-sol"   # 사용자 결정 2026-11-30(astra는 토큰 사용량이 많아 변경). 바꾸면 verify_tools()를 실제 Codex로 다시 확인한다
 
 AUTO, NEEDS_APPROVAL, BLOCKED = "AUTO", "NEEDS_APPROVAL", "BLOCKED"
 SOURCE_KINDS = ("vault", "official_web", "fictional", "other")
