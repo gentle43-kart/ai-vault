@@ -1258,3 +1258,10 @@ type: log
 - 하지 않은 것(사용자 승인 전): 검색용 CSV 추가, 문서 페이지 작성, [[방송법 제100조]] 3.3.1절 보완, csv_baseline.json 갱신
 - 검증: vault_check.py --skip-verify 레지스트리 위반 0, exit=1(새 파일 3개가 CSV 기준값에 없음. 기존 파일의 변경은 없음)
 - 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.72_20261130.yaml
+
+## [2026-11-30] schema | SOURCE_REGISTRY v1.74: 재심 자료 3건의 출처·점검 방침 주석 추가 | Claude Opus 5.5
+- 등급: ②(사용자가 직접 알린 내용과 방침을 기재). 근거: 사용자 "이 자료들 방통위 회의록 바탕으로 가공한 자료야. 검증까지 할 필요는 없고, 나중에 관련 질문하면 답해줘. 필요하면 그 때 점검"(2026-11-30)
+- 변경: 기타 자료 구역에 주석 2줄 추가(minutes_kcc를 바탕으로 가공, 필요할 때 점검). 등록 항목의 필드는 바꾸지 않음
+- 앞 항목에서 하지 않은 것 가운데 문서 페이지 작성과 [[방송법 제100조]] 보완은 이 방침에 따라 진행하지 않음. 재심 자료의 위치는 Claude Code 전역 메모리(retrial-data)에 저장
+- 검증: vault_check.py --skip-verify 레지스트리 위반 0(새 파일 3개의 CSV 기준값 알림은 그대로)
+- 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.73_20261130.yaml
