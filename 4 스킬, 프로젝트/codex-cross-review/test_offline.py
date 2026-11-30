@@ -4,8 +4,10 @@
 실행: py -3.12 test_offline.py
 """
 import contextlib
+import http.client
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -207,6 +209,14 @@ class IsolationTest(unittest.TestCase):
     def test_flags_ok(self):
         self.assertEqual(cc.isolation_flags("codex", self.fake()).count("--disable"), len(self.ALL))
 
+    def test_only_unified_exec_is_tolerated(self):
+        names = self.ALL + ["unified_exec", "goals"]
+        flags = cc.isolation_flags("codex", self.fake(names=names, stuck=("unified_exec",)))
+        self.assertIn("unified_exec", flags)
+        self.assertEqual(cc.TOLERATED_ON, ("unified_exec",))
+        with self.assertRaises(cc.SafetyError):
+            cc.isolation_flags("codex", self.fake(names=names, stuck=("goals",)))
+
     def test_refuses_when_unsafe(self):
         for call in (self.fake(login="Logged in using an API key"), self.fake(login="Not logged in"),
                      self.fake(names=self.ALL[:-1]), self.fake(stuck=("shell_tool",))):
@@ -222,6 +232,7 @@ class IsolationTest(unittest.TestCase):
         tool = {"type": "item.started", "item": {"type": "command_execution"}}
         for bad in (lines(tool, msg, done), lines(msg), lines(done), lines({"type": "새기록"}, msg, done),
                     lines({"type": "turn.failed"}), "깨진 줄\n" + lines(msg, done),
+                    lines({"type": "item.completed", "item": {"type": "error", "message": "경고"}}, msg, done),
                     lines({"type": "item.completed", "item": {"type": "web_search"}}, msg, done)):
             with self.assertRaises(cc.SafetyError):
                 cc.read_events(bad)
@@ -229,6 +240,111 @@ class IsolationTest(unittest.TestCase):
     def test_api_keys_removed(self):
         with mock.patch.dict("os.environ", {"OPENAI_API_KEY": "x", "CODEX_API_KEY": "x"}):
             self.assertFalse({"OPENAI_API_KEY", "CODEX_API_KEY"} & set(cc.clean_env()))
+
+
+class ToolCheckTest(unittest.TestCase):
+    ASK = {"type": "function", "name": "request_user_input"}
+
+    def body(self, **kw):
+        b = {"model": cc.MODEL, "tools": [self.ASK], "input": [{"type": "message", "role": "user"}]}
+        b.update(kw)
+        return b
+
+    def check(self, *bodies, path="/v1/responses", headers=None, stdout="", lookup=False):
+        """가짜 Codex가 로컬 확인 서버로 요청을 보내게 한다."""
+        def run(args, **kw):
+            port = int(re.search(r"127[.]0[.]0[.]1:([0-9]+)", " ".join(args)).group(1))
+            if lookup:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("GET", "/v1/models")
+                c.getresponse().read()
+                c.close()
+            for b in bodies:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("POST", path, b if isinstance(b, bytes) else json.dumps(b).encode(), headers or {})
+                c.getresponse().read()
+                c.close()
+            return mock.Mock(stdout=stdout)
+        cc.verify_tools("codex", ["--disable", "shell_tool"], "catalog.json", [{"slug": cc.MODEL}], run)
+
+    def test_allows_only_question_tool(self):
+        self.check(self.body())
+        self.check(self.body(tools=[]))
+        group = {"type": "namespace", "name": "functions", "tools": [self.ASK]}
+        self.check(self.body(tools=[], input=[{"type": "additional_tools", "tools": [group]}, {"type": "message"}]),
+                   stdout='{"type":"thread.started"}\n{"type":"turn.failed"}\n')
+
+    def test_refuses_on_warning_or_model_lookup(self):
+        # 2026-11-30: 모델 정보 경고를 놓쳐 도구 목록을 잘못 확인한 적이 있다.
+        warning = json.dumps({"type": "item.completed", "item": {"type": "error", "message": "Model metadata not found"}})
+        for kw in ({"stdout": warning}, {"stdout": "깨진 기록"}, {"lookup": True}):
+            with self.subTest(kw=kw), self.assertRaises(cc.SafetyError):
+                self.check(self.body(), **kw)
+
+    def test_catalog_turns_tools_off(self):
+        source = {"slug": cc.MODEL, "tool_mode": "code_mode_only", "shell_type": "unified_exec",
+                  "multi_agent_version": "v2", "multi_agent_reasoning_effort": "xhigh", "context_window": 1}
+        with tempfile.TemporaryDirectory() as d:
+            saved = json.loads(Path(cc.write_catalog([{"slug": "x"}, source], d)).read_text(encoding="utf-8"))["models"]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual({k: saved[0][k] for k in cc.MODEL_LIMITS}, cc.MODEL_LIMITS)
+        self.assertNotIn("multi_agent_reasoning_effort", saved[0])
+        self.assertEqual(saved[0]["context_window"], 1)
+        self.assertEqual(source["tool_mode"], "code_mode_only")
+
+    def test_refuses_without_model_info(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cc.Path, "home", return_value=Path(d)):
+            (Path(d) / ".codex").mkdir()
+            for text in (None, "깨짐", "{}", '{"models":[{"slug":"other"}]}'):
+                if text is not None:
+                    (Path(d) / ".codex" / "models_cache.json").write_text(text, encoding="utf-8")
+                with self.subTest(text=text), self.assertRaises(cc.SafetyError):
+                    cc.cached_models()
+
+    def test_refuses_other_or_hidden_tools(self):
+        fn = {"type": "function", "name": "exec"}
+        group = {"type": "namespace", "name": "functions", "tools": [fn]}
+        for b in (self.body(tools=[self.ASK, fn]), self.body(tools=[{"type": "web_search"}]),
+                  self.body(tools=[{"type": "custom", "name": "request_user_input"}]),
+                  self.body(tools=[{"type": "namespace", "name": "x", "tools": [self.ASK]}]),
+                  self.body(tools=[dict(self.ASK, tools=[fn])]),
+                  self.body(input=[{"type": "additional_tools", "tools": [group]}]),
+                  self.body(input=[{"type": "additional_tools", "tools": [dict(group, name="other", tools=[self.ASK])]}]),
+                  self.body(input=[{"type": "additional_tools"}]), self.body(input=[{"type": "새항목"}]),
+                  self.body(input=[{"type": "message", "tools": [fn]}]), self.body(input="글"),
+                  self.body(tools={"exec": {}}), self.body(tools=None), self.body(tools=["exec"]),
+                  self.body(model="gpt-6.1-sol"), ["목록"]):
+            with self.subTest(body=b), self.assertRaises(cc.SafetyError):
+                self.check(b)
+
+    def test_every_request_is_checked(self):
+        with self.assertRaises(cc.SafetyError):
+            self.check(self.body(), self.body(tools=[{"type": "function", "name": "exec_command"}]))
+
+    def test_refuses_when_check_fails(self):
+        timeout = mock.Mock(side_effect=cc.subprocess.TimeoutExpired("codex", 1))
+        for call in (lambda: self.check(), lambda: self.check("깨진 요청".encode()),
+                     lambda: self.check(self.body(), path="/v1/other"),
+                     lambda: self.check(self.body(), headers={"Authorization": "Bearer x"}),
+                     lambda: cc.verify_tools("codex", [], "catalog.json", [], timeout)):
+            with self.assertRaises(cc.SafetyError):
+                call()
+
+    def test_check_and_real_run_share_command(self):
+        real = cc.exec_args("codex", ["--disable", "shell_tool"], "C:/모델.json", "W")
+        check = cc.exec_args("codex", ["--disable", "shell_tool"], "C:/모델.json", "W", ["EXTRA"])
+        self.assertIn('model_catalog_json="C:/모델.json"', real)
+        self.assertEqual([a for a in check if a != "EXTRA"], real)
+        self.assertEqual(real[real.index("-m") + 1], "gpt-6.2-astra")
+
+    def test_real_run_never_starts_if_check_fails(self):
+        with mock.patch.object(cc, "isolation_flags", return_value=[]), \
+                mock.patch.object(cc, "cached_models", return_value=[{"slug": cc.MODEL}]), \
+                mock.patch.object(cc, "verify_tools", side_effect=cc.SafetyError("확인 실패")), \
+                mock.patch.object(cc.subprocess, "run") as real:
+            with self.assertRaises(cc.SafetyError):
+                cc.run_isolated("보내면 안 되는 글", "codex")
+            real.assert_not_called()
 
 
 if __name__ == "__main__":
