@@ -1265,3 +1265,9 @@ type: log
 - 앞 항목에서 하지 않은 것 가운데 문서 페이지 작성과 [[방송법 제100조]] 보완은 이 방침에 따라 진행하지 않음. 재심 자료의 위치는 Claude Code 전역 메모리(retrial-data)에 저장
 - 검증: vault_check.py --skip-verify 레지스트리 위반 0(새 파일 3개의 CSV 기준값 알림은 그대로)
 - 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.73_20261130.yaml
+
+## [2026-11-30] fix | CSV 점검 기준값 갱신: 재심 자료 3건 추가 | Claude Opus 5.5
+- 근거: 사용자 "기준값 갱신해줘"(2026-11-30). 갱신 이유는 2 data_csv/기타 자료의 새 파일 3개 등록(v1.73)
+- 실행: vault_check.py --baseline --skip-verify. J:\MCP\ai-vault-mcp\data\maintenance\csv_baseline.json의 파일 수 49 → 52
+- 검증: 이전 기준값과 비교해 추가 3(재심 자료), 삭제 0, 변경 0. 다시 점검한 결과 exit=0, 위반 0(--skip-verify라 검증값 스크립트는 실행하지 않음)
+- 이전 기준값: 같은 폴더의 csv_baseline_20261130-135522.json
