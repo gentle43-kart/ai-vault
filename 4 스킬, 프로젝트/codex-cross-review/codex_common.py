@@ -44,6 +44,11 @@ ALLOWED_TOOLS = {"request_user_input", "additional_tools/functions(namespace)",
 # 모델 정보에서 도구를 켜는 항목만 끈 제한본. 차단 옵션만으로는 어느 모델에서도 exec 등이 남는다(2026-11-30 확인).
 MODEL_LIMITS = {"tool_mode": "direct", "multi_agent_version": "disabled", "shell_type": "disabled",
                 "apply_patch_tool_type": None, "experimental_supported_tools": [], "supports_search_tool": False}
+# 점검에 필요 없는 자동 첨부 내용을 뺀다(사용자 결정 2026-11-30). 개인 지침(~/.codex/AGENTS.md)과 Codex 기본 지침 등은 남는다.
+CONTEXT_OFF = ("skills.include_instructions=false", "include_environment_context=false")
+# 확인용 요청에 이 표시가 하나라도 있으면 위 옵션이 듣지 않은 것으로 보고 중단한다(\는 /로 바꿔 비교).
+CONTEXT_MARKS = (("스킬 목록", ("<skills_instructions>", ".codex/skills")),
+                 ("실행 환경 정보", ("<environment_context>", "codex_check_")))
 ALLOWED_ITEMS = {"agent_message", "reasoning"}
 ALLOWED_EVENTS = {"thread.started", "turn.started", "turn.completed", "item.started", "item.updated", "item.completed"}
 
@@ -246,7 +251,8 @@ def exec_args(codex, flags, catalog, work, extra=()):
     """도구 확인과 실제 실행이 함께 쓰는 명령. extra는 확인용 로컬 서버 설정에만 쓴다."""
     return [codex, "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
             "-s", "read-only", "-m", MODEL, "-c", "model_catalog_json=" + json.dumps(catalog, ensure_ascii=False),
-            "-c", 'web_search="disabled"', *flags, *extra, "-C", work, "--json", "-"]
+            "-c", 'web_search="disabled"', *(x for o in CONTEXT_OFF for x in ("-c", o)),
+            *flags, *extra, "-C", work, "--json", "-"]
 
 
 def offered_tools(body):
@@ -279,10 +285,17 @@ def offered_tools(body):
     return found
 
 
+def attached_context(body):
+    """빼기로 한 자동 첨부 내용 가운데 요청의 입력과 지침에 남은 것의 이름을 돌려준다."""
+    text = json.dumps([body.get("instructions"), body.get("input")], ensure_ascii=False)
+    text = text.replace("\\\\", "/").lower()
+    return [name for name, marks in CONTEXT_MARKS if any(m in text for m in marks)]
+
+
 def verify_tools(codex, flags, catalog, models, run=subprocess.run):
     """실제 실행과 같은 모델·제한본·차단 옵션으로 PC 안의 가짜 서버(127.0.0.1)에 연결해 제공되는 도구를 확인한다.
     가짜 서버는 도구가 포함된 원래 모델 정보(models)를 내주므로, 제한본이 적용되지 않으면 여기서 드러난다.
-    업무 내용은 넣지 않는다. 확인하지 못하거나, 경고가 있거나, 허용하지 않은 도구가 있으면 중단한다.
+    업무 내용은 넣지 않는다. 확인하지 못하거나, 경고가 있거나, 허용하지 않은 도구나 빼기로 한 자동 첨부 내용이 있으면 중단한다.
     한계: 실제 실행은 OpenAI 서버에 연결하므로 도구 목록이 달라질 수 있다. 그래서 read_events()로 실행 기록도 확인한다."""
     seen, lookups = [], []
     original = json.dumps({"models": models}).encode("utf-8")
@@ -349,6 +362,9 @@ def verify_tools(codex, flags, catalog, models, run=subprocess.run):
         not_allowed = [t for t in offered_tools(body) if t not in ALLOWED_TOOLS]
         if not_allowed:
             raise SafetyError("허용하지 않은 도구가 제공되어 보내지 않음: " + ", ".join(not_allowed))
+        attached = attached_context(body)
+        if attached:
+            raise SafetyError("빼기로 한 내용이 자동으로 붙어 보내지 않음: " + ", ".join(attached))
 
 
 def run_isolated(prompt, codex=None):

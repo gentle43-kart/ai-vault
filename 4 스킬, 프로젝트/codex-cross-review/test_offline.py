@@ -330,6 +330,19 @@ class ToolCheckTest(unittest.TestCase):
             with self.assertRaises(cc.SafetyError):
                 call()
 
+    def test_refuses_attached_context(self):
+        for text in ("<skills_instructions>", "r0 = C:/Users/x/.codex/skills", r"C:\Users\x\.codex\skills",
+                     "<environment_context>", r"C:\Temp\codex_check_ab12"):
+            msg = {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": text}]}
+            for bodies in ([self.body(input=[msg])], [self.body(instructions=text)], [self.body(), self.body(input=[msg])]):
+                with self.subTest(bodies=bodies), self.assertRaisesRegex(cc.SafetyError, "자동으로 붙어"):
+                    self.check(*bodies)
+
+    def test_context_options_in_real_and_check(self):
+        for args in (cc.exec_args("codex", [], "C.json", "W"), cc.exec_args("codex", [], "C.json", "W", ["EXTRA"])):
+            for option in ("skills.include_instructions=false", "include_environment_context=false"):
+                self.assertEqual(args[args.index(option) - 1], "-c")
+
     def test_check_and_real_run_share_command(self):
         real = cc.exec_args("codex", ["--disable", "shell_tool"], "C:/모델.json", "W")
         check = cc.exec_args("codex", ["--disable", "shell_tool"], "C:/모델.json", "W", ["EXTRA"])
