@@ -3,7 +3,7 @@
 # 읽는 주체: Claude(ingest·lint), 검색 색인기(search.db), MCP 서버(로컬·원격), ChatGPT
 # 수정 절차는 AGENTS.md 2.1절을 따른다(①직접 반영 ②승인 후 Claude 반영 ③개별 승인). 다른 AI는 수정하지 않는다.
 
-version: "1.75"
+version: "1.76"
 updated: 2026-12-03
 root: "J:/AI 자료"
 
@@ -96,6 +96,15 @@ sources:
     raw_source: "3 source_raw/법령 등_raw/예산_raw/"
     classification: internal
     notes: "예산·여비 업무자료. 방송심의 위키 대상 아님. ★통합본과 개별 파일이 중복될 수 있음(미확인)"
+
+  - id: law_budget_bro_guideline
+    path: "1 documents_md/법령_md/예산_md/방송통신위원회 예산 및 기금사업 관리지침.md"
+    layer: normalized
+    type: guide
+    ingest: wiki
+    raw_source: "3 source_raw/법령 등_raw/예산_raw/방송통신위원회 예산 및 기금사업 관리지침.hwp"
+    classification: internal
+    notes: "방통위 지원 보조·기금사업 수행기관 대상 지침(2018.1.11. 시행본). 파일 단위 항목. 폴더 항목(law_budget)은 ingest: none을 유지하고 이 파일만 사용자 지시로 ingest(사용자 승인 2026-12-03)."
 
   - id: law_general
     path: "1 documents_md/법령_md/일반_md/"
@@ -1016,11 +1025,11 @@ sources:
     ingest: search_only
     raw_source: ""
     period: "2025년도"
-    classification: public
+    classification: internal
     notes: >
       2025년도 방송통신심의위원회 지출각목명세서(최종) 중복 제거본(1,234행, 단위 천원). 세부사업 [1000] 33,040,000천원.
       내역사업 4개(인건비·경상비·방송심의 활동·통신심의 활동)의 목별 합계가 내역사업 금액과 일치함(2026-12-03 확인). 세부 산출내역은 검증하지 않았다.
-      보안등급은 사용자 기본값(public)에 따르며 원격은 허용하지 않음. 위키 요약은 문서 페이지 「실행 예산서 2025·2026 비교」(2026-12-03 등록).
+      2026-12-03 등록 때 public으로 두었다가 같은 날 사용자 승인(②등급)으로 internal로 변경(인건비 산출내역 포함 내부 예산자료). 원격은 허용하지 않음. 위키 요약은 문서 페이지 「실행 예산서 2025·2026 비교」(집계 수치만, classification 미표시).
 
   - id: budget_2026
     path: "2 data_csv/기타 자료/2026년 실행 예산서_중복제거.csv"
@@ -1030,11 +1039,11 @@ sources:
     ingest: search_only
     raw_source: ""
     period: "2026년도"
-    classification: public
+    classification: internal
     notes: >
       2026년도 방송미디어통신심의위원회 지출각목명세서(최종) 중복 제거본(1,238행, 단위 천원). 세부사업 [1000] 34,751,000천원.
       내역사업 4개의 목별 합계가 내역사업 금액과 일치함(2026-12-03 확인). 세부 산출내역은 검증하지 않았다.
-      보안등급·원격·위키 요약은 budget_2025와 같음(2026-12-03 등록).
+      보안등급(internal로 변경, 2026-12-03 사용자 승인)·원격·위키 요약은 budget_2025와 같음.
 
   # ── 원본 (3 source_raw) ──────────────────────────────────
   - id: raw_all

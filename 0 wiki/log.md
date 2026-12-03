@@ -1305,3 +1305,11 @@ type: log
 - 보안등급 정정: 검토 보고에서는 public으로 보았으나 저장 폴더가 registry law_budget(classification: internal, ingest: none, "방송심의 위키 대상 아님")에 속해 문서 페이지에 classification: internal을 적음. 이 사용자 지시 ingest는 law_budget의 ingest: none과 어긋나나 registry는 바꾸지 않음(②등급, 승인 필요). 앞서 등록한 budget_2025·budget_2026은 public으로 두었으며 예산 자료라 internal 여부 확인 필요
 - 질문 답변: 같은 세목 내 세부내역 조정(연봉↔초과근무수당)은 매뉴얼 Ⅲ-1의 "동일 예산세목 내 세부내역"에 해당해 보임. 내부결재 여부는 문서에 명시 없음(query 답변으로 위키에는 저장하지 않음)
 - 커밋 대상 파일: 0 wiki/문서/방송통신위원회 예산 및 기금사업 관리지침.md, 0 wiki/문서/_index.md, 회계세칙 문서, 실행 예산서 2025·2026 비교.md, 0 wiki/log.md(이 항목), 1 documents_md/법령_md/예산_md/방송통신위원회 예산 및 기금사업 관리지침.md
+
+## [2026-12-03] schema | SOURCE_REGISTRY v1.76: 관리지침 파일 단위 ingest 등록, 예산서 2건 internal 변경 | Claude Sonnet 5.5
+- 등급: ②(승인 후 반영). 근거: 사용자 "1·2번 승인"(2026-12-03), 제안은 직전 검토 보고의 1번(파일 단위 항목 추가)과 2번(예산서 보안등급 변경)
+- 변경 1: `law_budget_bro_guideline` 추가(파일 단위, ingest: wiki, classification: internal, raw_source: 관리지침 HWP). 폴더 항목 `law_budget`은 ingest: none 유지. 위키 문서 페이지 [[방송통신위원회 예산 및 기금사업 관리지침]]의 registry_id를 `law_budget_bro_guideline`으로 정정
+- 변경 2: `budget_2025`·`budget_2026`의 classification을 public에서 internal로 변경(더 폐쇄적인 방향). 원격은 이전부터 허용하지 않음. [[실행 예산서 2025·2026 비교]]는 집계 수치만 담아 classification 미표시로 유지(AGENTS.md 8절, 예산 합계 자체를 비공개로 보면 internal 표시 필요)
+- 검증: yaml 구문 읽기 통과, 항목 값 확인, vault_check.py --skip-verify 위반 0·exit_reasons 없음
+- 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.75_20261203.yaml
+- 커밋 대상 파일: SOURCE_REGISTRY.yaml, Claude outputs/schema_backup/SOURCE_REGISTRY_v1.75_20261203.yaml, 0 wiki/문서/방송통신위원회 예산 및 기금사업 관리지침.md, 0 wiki/log.md(이 항목)
