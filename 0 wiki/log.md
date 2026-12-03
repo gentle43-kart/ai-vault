@@ -1289,3 +1289,9 @@ type: log
 - 검증: 두 해 모두 목 합계 = 내역사업 금액, 내역사업 합계 = 세부사업 [1000] 금액(33,040,000 / 34,751,000천원). 세목 이하 산식은 검증하지 않음. 원본 없는 편집본
 - 하지 않은 것: CSV 점검 기준값(csv_baseline.json) 갱신(사용자 지시 시에만), 검색 색인 대상 지정(searchable false 유지)
 - 커밋 대상 파일: 0 wiki/문서/실행 예산서 2025·2026 비교.md, 0 wiki/문서/_index.md, 회계세칙·여비세칙·감사세칙 문서 3건, 0 wiki/log.md(이 항목), SOURCE_REGISTRY.yaml, Claude outputs/schema_backup/SOURCE_REGISTRY_v1.74_20261203.yaml
+
+## [2026-12-03] fix | CSV 점검 기준값 갱신: 예산서 2건 추가 | Claude Sonnet 5.5
+- 근거: 사용자 "CSV 기준값 갱신해줘"(2026-12-03). 갱신 이유는 2 data_csv/기타 자료의 예산서 CSV 2개 등록(registry v1.75)
+- 실행: vault_check.py --baseline --skip-verify. csv_baseline.json의 파일 수 52 → 54. 이전 기준값은 csv_baseline_20261203-111448.json로 보존
+- 검증: 다시 점검한 결과 위반 0, exit_reasons 없음(--skip-verify라 검증값 스크립트는 실행하지 않음)
+- 커밋 대상 파일: 0 wiki/log.md(이 항목)
