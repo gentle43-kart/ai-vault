@@ -25,7 +25,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.4"
+VERSION = "0.5"
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 SKILL_ROOT = Path(r"J:\AI 자료\4 스킬, 프로젝트")
@@ -344,7 +344,7 @@ DEFAULT_ENV = {
 
 
 # 앱의 편집 화면에서 고칠 수 있는 필드. 보충메모로 덮어쓰기 전 수집값을 collected에 남겨 비교·되돌리기에 쓴다.
-EDITABLE = ("name", "category", "trigger", "env", "hidden")
+EDITABLE = ("name", "category", "trigger", "env", "hidden", "favorite")
 
 
 def apply_notes(items: list[dict], errors: list) -> tuple[list[dict], list[str]]:
@@ -388,6 +388,7 @@ def build() -> dict:
     items += collect_scheduled(errors)
     for it in items:  # 종류별 기본 사용 환경. 항목마다 다른 조건은 보충메모의 env로 덮어쓴다.
         it["env"] = DEFAULT_ENV.get(it["kind"], "")
+        it["favorite"] = False  # 즐겨찾기(P2)는 보충메모의 favorite: true로만 켠다
     items, orphans = apply_notes(items, errors)
     kinds = {}
     for it in items:

@@ -67,6 +67,9 @@ details{font-size:14px;color:var(--mute);max-width:72ch}
 .edit .chk input{width:20px;height:20px}
 .edit .btns{display:flex;flex-wrap:wrap;gap:10px}
 .row .h{font-size:12px;color:var(--mute);flex:none}
+.row .f{color:var(--red);flex:none}.row.sel .f{color:inherit}
+.hint{border:2px dashed var(--line);padding:12px 16px;margin:0 0 18px;max-width:680px;font-size:14px}
+.hint p{margin:0 0 6px}.hint ol{margin:0;padding-left:1.4em}
 #gate{padding:40px max(3vw,16px);max-width:720px}
 #gate p{font-size:17px}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#list{border-right:0;border-bottom:2px solid var(--line);max-height:45vh}#card{max-height:none}}
@@ -84,6 +87,7 @@ details{font-size:14px;color:var(--mute);max-width:72ch}
     <div class="chips" id="chips"></div>
     <span class="spacer"></span>
     <button id="showhid" hidden aria-pressed="false" title="숨김으로 지정한 항목도 목록에 보여 줍니다">숨김 보기</button>
+    <button id="notion" title="노션 「스킬·도구 목록과 관리 규칙」 페이지를 브라우저로 엽니다">노션 스킬 목록</button>
     <button id="rescan">다시 수집</button>
     <button id="permset" title="전체 접근 권한을 켜고 끄는 설정 화면을 엽니다">권한 설정</button>
   </div>
@@ -96,12 +100,14 @@ details{font-size:14px;color:var(--mute);max-width:72ch}
 </main>
 <script type="module">
 {
-const APP_VER = "8";
+const APP_VER = "9";
 const HOME = "J:/AI 자료/4 스킬, 프로젝트/도구현황판";
 const LIST = HOME + "/data/도구목록.json";
 const LOG = HOME + "/data/실행기록.log";
 const NOTES = HOME + "/data/보충메모.json";
 const COLLECTOR = HOME + "/build_inventory.py";
+const NOTION_SKILLS = "https://www.notion.so/4227aed27b4880b4bc23d53f19ea110d"; // 노션 「📌 스킬·도구 목록과 관리 규칙」
+const RECENT_MAX = 10;
 const KIND = { program: "프로그램", skill: "스킬", script: "스크립트", guide: "지침", scheduled: "예약" };
 const KS = { program: "PRG", skill: "SKILL", script: "PY", guide: "DOC", scheduled: "TASK" };
 const CAT_ORDER = ["심의", "문서", "자료", "녹음", "번역·스크랩", "백업", "도구 제작·점검", "지침", "예약 작업", "미분류"];
@@ -124,6 +130,7 @@ $("ver").textContent = APP_VER;
 let desktop = null, inv = null, items = [], view = [], selId = null, kind = "all", pending = null;
 const live = {}; // 예약 작업 실시간 조회 결과: id → { at, err }
 let all = [], showHidden = false, editing = null, saving = false;
+let recent = []; // 최근 실행 id, 최신순(실행기록.log에서 읽음)
 // 편집할 수 있는 필드. 호출 문구는 스킬만, 예약 작업은 편집하지 않는다.
 const editFields = i => i.kind === "scheduled" ? [] : ["name", "category", ...(i.kind === "skill" ? ["trigger"] : []), "env", "hidden"];
 const base = (i, f) => i.collected && f in i.collected ? i.collected[f] : i[f]; // 보충메모로 덮어쓰기 전 수집값
@@ -147,7 +154,21 @@ async function load() {
   const nh = all.filter(i => i.hidden).length;
   $("showhid").hidden = !nh && !showHidden; $("showhid").textContent = "숨김 보기 " + nh;
   $("showhid").classList.toggle("on", showHidden); $("showhid").setAttribute("aria-pressed", showHidden);
+  await loadRecent();
   drawMeta(); drawChips(); filter();
+}
+
+// 실행기록.log에서 결과가 "실행"인 줄만 최신순으로, 같은 id는 한 번만 읽는다. 지금 목록에 없는 id는 뺀다.
+async function loadRecent() {
+  let text = "";
+  try { text = await desktop.fs.readFile(LOG, "utf8"); } catch { recent = []; return; }
+  const ids = [];
+  for (const line of text.split(/\r?\n/).reverse()) {
+    const [, id, res] = line.split("\t");
+    if (res === "실행" && id && !ids.includes(id) && items.some(i => i.id === id)) ids.push(id);
+    if (ids.length >= RECENT_MAX) break;
+  }
+  recent = ids;
 }
 
 function drawMeta() {
@@ -156,18 +177,29 @@ function drawMeta() {
 }
 
 function drawChips() {
-  const kinds = ["all", ...Object.keys(KIND).filter(k => items.some(i => i.kind === k))];
-  $("chips").innerHTML = kinds.map(k => `<button data-k="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${k === "all" ? "전체" : KIND[k]} ${k === "all" ? items.length : items.filter(i => i.kind === k).length}</button>`).join("");
+  const nf = items.filter(i => i.favorite).length;
+  if ((kind === "fav" && !nf) || (kind === "recent" && !recent.length)) kind = "all";
+  const kinds = [...(nf ? ["fav"] : []), "all", ...Object.keys(KIND).filter(k => items.some(i => i.kind === k)), ...(recent.length ? ["recent"] : [])];
+  const label = k => k === "fav" ? "★ 즐겨찾기 " + nf : k === "recent" ? "최근 실행 " + recent.length : k === "all" ? "전체 " + items.length : KIND[k] + " " + items.filter(i => i.kind === k).length;
+  $("chips").innerHTML = kinds.map(k => `<button data-k="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${label(k)}</button>`).join("");
 }
 
 function filter() {
   const q = $("q").value.trim().toLowerCase();
-  view = items.filter(i => (kind === "all" || i.kind === kind) &&
-    (!q || [i.name, i.id, i.summary, i.trigger, i.category, i.description, i.env].join(" ").toLowerCase().includes(q)));
-  const cats = [...new Set(view.map(i => i.category || "미분류"))].sort((a, b) => (CAT_ORDER.indexOf(a) + 99) % 99 - (CAT_ORDER.indexOf(b) + 99) % 99 || a.localeCompare(b));
-  view = cats.flatMap(c => view.filter(i => (i.category || "미분류") === c));
-  $("list").innerHTML = view.length ? cats.map(c => `<div class="grp">${esc(c)}</div>` + view.filter(i => (i.category || "미분류") === c).map(i =>
-    `<div class="row${i.id === selId ? " sel" : ""}" role="option" tabindex="-1" aria-selected="${i.id === selId}" data-id="${esc(i.id)}"><span class="k">${KS[i.kind] || ""}</span><span class="n">${esc(i.name)}</span>${i.hidden ? '<span class="h">숨김</span>' : ""}${i.warnings?.length ? '<span class="w" title="경고">!</span>' : ""}</div>`).join("")).join("")
+  const hit = i => !q || [i.name, i.id, i.summary, i.trigger, i.category, i.description, i.env].join(" ").toLowerCase().includes(q);
+  const row = i => `<div class="row${i.id === selId ? " sel" : ""}" role="option" tabindex="-1" aria-selected="${i.id === selId}" data-id="${esc(i.id)}"><span class="k">${KS[i.kind] || ""}</span>${i.favorite ? '<span class="f" title="즐겨찾기">★</span>' : ""}<span class="n">${esc(i.name)}</span>${i.hidden ? '<span class="h">숨김</span>' : ""}${i.warnings?.length ? '<span class="w" title="경고">!</span>' : ""}</div>`;
+  let groups;
+  if (kind === "recent") {
+    // 최근 실행은 분류로 묶지 않고 최신순 그대로 보여 준다.
+    view = recent.map(id => items.find(i => i.id === id)).filter(i => i && hit(i));
+    groups = [["최근 실행(최신순)", view]];
+  } else {
+    view = items.filter(i => (kind === "all" || (kind === "fav" ? i.favorite : i.kind === kind)) && hit(i));
+    const cats = [...new Set(view.map(i => i.category || "미분류"))].sort((a, b) => (CAT_ORDER.indexOf(a) + 99) % 99 - (CAT_ORDER.indexOf(b) + 99) % 99 || a.localeCompare(b));
+    groups = cats.map(c => [c, view.filter(i => (i.category || "미분류") === c)]);
+    view = groups.flatMap(g => g[1]);
+  }
+  $("list").innerHTML = view.length ? groups.map(([c, g]) => `<div class="grp">${esc(c)}</div>` + g.map(row).join("")).join("")
     : `<div class="empty">${inv ? "조건에 맞는 도구가 없습니다." : "목록이 아직 없습니다."}</div>`;
   if (!view.some(i => i.id === selId)) selId = view[0]?.id ?? null;
   markSel(); drawCard();
@@ -186,6 +218,7 @@ function drawCard() {
   if (i.action === "view" && i.target) acts.push(`<button class="main" data-a="open">문서 열기</button>`);
   if (i.target || i.location) acts.push(`<button data-a="reveal">위치 열기</button>`);
   if (editFields(i).length && editing !== i.id) acts.push(`<button data-a="edit">편집</button>`);
+  acts.push(`<button data-a="fav" aria-pressed="${!!i.favorite}" ${saving ? "disabled" : ""}>${i.favorite ? "★ 즐겨찾기 해제" : "☆ 즐겨찾기"}</button>`);
   const sched = i.kind === "scheduled" ? [
     ["상태", i.status || "확인 안 됨"],
     ["다음 실행", i.next_run || (i.status === "사용 안 함" ? "없음(사용 안 함 상태라 실행되지 않음)" : "없음")],
@@ -202,10 +235,15 @@ function drawCard() {
     ${i.trigger ? `<div class="trig"><small>Claude에 붙여 넣을 호출 문구</small><div>${esc(i.trigger)}</div></div>` : ""}
     ${pending === i.id ? `<div class="confirm"><p><b>${esc(i.name)}</b>을(를) 실행합니다. 확인이 필요한 항목으로 지정돼 있습니다.</p><button class="go" data-a="run-yes">실행</button> <button data-a="run-no">취소</button></div>` : ""}
     ${editing === i.id ? editForm(i) : ""}
+    ${noShortcut(i) ? `<div class="hint"><p><b>실행 모음에 바로가기가 없습니다.</b> 자주 쓰면 바로가기를 만들어 두세요. 앱이 대신 만들지는 않습니다.</p><ol><li>[위치 열기]를 눌러 이 파일을 찾습니다.</li><li>파일을 마우스 오른쪽 단추로 누르고 [추가 옵션 표시] → [바로 가기 만들기]를 고릅니다.</li><li>만든 바로가기를 <b>J:\\AI 작업\\01 실행 모음</b>으로 옮기고, 이름을 "번호 분류 - 이름" 형식으로 바꿉니다.</li><li>[다시 수집]을 누릅니다.</li></ol></div>` : ""}
     <div class="acts">${acts.join("")}</div>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
     ${i.description && i.description !== i.summary ? `<details><summary>전체 설명</summary><p>${esc(i.description)}</p></details>` : ""}`;
 }
+
+// 스크립트인데 실행 모음의 바로가기 대상으로 잡혀 있지 않으면 안내를 보여 준다(대소문자·슬래시 무시).
+const normP = p => winPath(p).toLowerCase();
+const noShortcut = i => i.kind === "script" && i.run_path && !all.some(x => x.kind === "program" && x.target && normP(x.target) === normP(i.run_path));
 
 function editForm(i) {
   const f = editFields(i), cats = [...new Set([...CAT_ORDER, ...all.map(x => x.category).filter(Boolean)])];
@@ -223,6 +261,25 @@ function editForm(i) {
 
 // 보충메모에서 이 항목의 편집 칸만 고친다. 다른 항목, 다른 키(confirm·target 등), scheduled·_설명은 그대로 둔다.
 async function saveNote(i, vals) {
+  await updateNote(i, cur => {
+    for (const f of editFields(i)) {
+      const b = base(i, f);
+      let v = vals[f];
+      if (f !== "hidden") { v = String(v ?? "").trim(); if (!v && (f === "name" || f === "category")) v = b; }
+      if (v === b || (f === "hidden" && !v && !b)) delete cur[f]; else cur[f] = v;
+    }
+  }, "보충메모를 저장하고 다시 수집했습니다(백업: 보충메모.json.bak).");
+}
+
+// 즐겨찾기는 켜면 favorite: true만 쓰고, 끄면 그 칸을 지운다.
+async function toggleFav(i) {
+  const on = !i.favorite;
+  await updateNote(i, cur => { if (on) cur.favorite = true; else delete cur.favorite; },
+    (on ? "즐겨찾기에 넣었습니다: " : "즐겨찾기에서 뺐습니다: ") + i.name + "(백업: 보충메모.json.bak).");
+}
+
+// 보충메모에서 이 항목 하나만 고친다(edit가 cur를 바꾼다). 저장 전 .bak, .tmp에 쓴 뒤 바꿔치기, 원래 줄바꿈 유지.
+async function updateNote(i, edit, okMsg) {
   if (saving) return; saving = true; drawCard();
   try {
     const text = await desktop.fs.readFile(NOTES, "utf8");
@@ -231,18 +288,13 @@ async function saveNote(i, vals) {
     await desktop.fs.writeFile(NOTES + ".bak", text, "utf8");
     notes.items = notes.items || {};
     const cur = { ...(notes.items[i.id] || {}) };
-    for (const f of editFields(i)) {
-      const b = base(i, f);
-      let v = vals[f];
-      if (f !== "hidden") { v = String(v ?? "").trim(); if (!v && (f === "name" || f === "category")) v = b; }
-      if (v === b || (f === "hidden" && !v && !b)) delete cur[f]; else cur[f] = v;
-    }
+    edit(cur);
     if (Object.keys(cur).length) notes.items[i.id] = cur; else delete notes.items[i.id];
     const crlf = text.includes("\r\n") ? "\r\n" : "\n";
     await desktop.fs.writeFile(NOTES + ".tmp", JSON.stringify(notes, null, 2).replace(/\n/g, crlf) + crlf, "utf8");
     await desktop.fs.rename(NOTES + ".tmp", NOTES);
     editing = null; saving = false;
-    await rescan("보충메모를 저장하고 다시 수집했습니다(백업: 보충메모.json.bak).");
+    await rescan(okMsg);
   } catch (e) { saving = false; drawCard(); note("보충메모를 저장하지 못했습니다(파일은 바뀌지 않았습니다): " + e.message, true); }
 }
 
@@ -265,7 +317,7 @@ async function run(i, ok) {
   try {
     const r = await desktop.childProcess.exec(cmd, opt);
     if (r.code !== 0) throw new Error((r.stderr || "").trim() || "종료 코드 " + r.code);
-    note("실행했습니다: " + i.name); logLine(i, "실행");
+    note("실행했습니다: " + i.name); await logLine(i, "실행"); await loadRecent(); drawChips(); if (kind === "recent") filter();
   } catch (e) { note("실행 실패(" + i.name + "): " + e.message, true); logLine(i, "실패 " + e.message); }
 }
 
@@ -276,6 +328,14 @@ async function reveal(i) {
     try { await desktop.shell.showItemInFolder(winPath(p)); return; } catch (e) { note("위치를 열지 못했습니다: " + e.message, true); return; }
   }
   note("위치를 찾지 못했습니다: " + (cands[0] || "경로 정보 없음"), true);
+}
+
+async function openNotion() {
+  try {
+    const r = await desktop.childProcess.exec(`start "" "${NOTION_SKILLS}"`, { timeout: 15000 });
+    if (r.code !== 0) throw new Error((r.stderr || "").trim() || "종료 코드 " + r.code);
+    note("노션 스킬 목록을 브라우저로 열었습니다.");
+  } catch (e) { note("노션 페이지를 열지 못했습니다: " + e.message + " 주소: " + NOTION_SKILLS, true); }
 }
 
 async function openDoc(i) {
@@ -340,11 +400,12 @@ function bind() {
   $("card").addEventListener("click", e => {
     const b = e.target.closest("button[data-a]"); if (!b) return;
     const i = items.find(x => x.id === selId); if (!i) return;
-    ({ run: () => run(i), "run-yes": () => run(i, true), "run-no": () => { pending = null; drawCard(); }, copy: () => copy(i), reveal: () => reveal(i), open: () => openDoc(i),
+    ({ run: () => run(i), "run-yes": () => run(i, true), "run-no": () => { pending = null; drawCard(); }, copy: () => copy(i), reveal: () => reveal(i), fav: () => toggleFav(i), open: () => openDoc(i),
       edit: () => { editing = i.id; drawCard(); $("ef")?.querySelector("input").focus(); }, "edit-no": () => { editing = null; drawCard(); },
       "edit-reset": () => saveNote(i, Object.fromEntries(editFields(i).map(f => [f, base(i, f)]))) })[b.dataset.a]?.();
   });
   $("rescan").addEventListener("click", () => rescan());
+  $("notion").addEventListener("click", openNotion);
   $("permset").addEventListener("click", () => desktop.permissions.manage().then(start, e => note("권한 설정을 열지 못했습니다: " + e.message, true)));
   document.addEventListener("keydown", e => {
     if (e.key === "/" && !e.target.closest("input,textarea")) { e.preventDefault(); $("q").focus(); return; }
