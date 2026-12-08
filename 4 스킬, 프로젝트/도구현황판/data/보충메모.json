@@ -120,6 +120,9 @@
     },
     "py:PDF를_MD로_변환_이어하기_다중폴더": {
       "env": "Windows(이 PC)의 Python 3.12와 pymupdf4llm 패키지. [실행]하면 콘솔 창이 열리고 폴더 경로를 묻는다"
+    },
+    "guide:도구현황판": {
+      "hidden": true
     }
   },
   "scheduled": [
