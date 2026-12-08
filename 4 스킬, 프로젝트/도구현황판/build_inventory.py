@@ -25,7 +25,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.2"
+VERSION = "0.4"
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 SKILL_ROOT = Path(r"J:\AI 자료\4 스킬, 프로젝트")
@@ -259,12 +259,92 @@ def collect_scripts() -> list[dict]:
     return items
 
 
+SCHED_STATE = {"Ready": "사용 중", "Disabled": "사용 안 함", "Running": "실행 중", "Queued": "대기"}
+# 예약 작업 상태를 읽는 PowerShell(읽기 전용). 앱도 같은 내용을 카드를 열 때 실행해 최신 상태를 보여 준다.
+SCHED_PS = (
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+    "$n=@({names});"
+    "Get-ScheduledTask | Where-Object {{ $n -contains $_.TaskName }} | ForEach-Object {{"
+    "$i=$_ | Get-ScheduledTaskInfo; $a=$_.Actions | Select-Object -First 1; $t=$_.Triggers | Select-Object -First 1;"
+    "[pscustomobject]@{{n=$_.TaskName; s=[string]$_.State;"
+    "next=$(if($i.NextRunTime){{$i.NextRunTime.ToString('yyyy-MM-dd HH:mm')}}else{{''}});"
+    "last=$(if($i.LastRunTime -and $i.LastRunTime.Year -gt 2000){{$i.LastRunTime.ToString('yyyy-MM-dd HH:mm')}}else{{''}});"
+    "res=$i.LastTaskResult; exe=$a.Execute; arg=$a.Arguments; rep=$(if($t){{[string]$t.Repetition.Interval}}else{{''}})}} }}"
+    " | ConvertTo-Json -Compress"
+)
+
+
+def human_interval(iso: str) -> str:
+    """작업 스케줄러의 반복 간격(ISO 8601, 예: PT5M, PT1H30M, P1D)을 '5분'·'1시간 30분'·'1일'로 바꾼다."""
+    m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", (iso or "").strip())
+    if not m or not any(m.groups()):
+        return iso or ""
+    return " ".join(f"{int(v)}{u}" for v, u in zip(m.groups(), ("일", "시간", "분", "초")) if v and int(v))
+
+
+def ps_quote_list(names: list[str]) -> str:
+    return ",".join("'" + n.replace("'", "''") + "'" for n in names)
+
+
+def collect_scheduled(errors: list) -> list[dict]:
+    """보충메모 scheduled에 적은 예약 작업을 보기 전용 항목으로 만든다(P1). 실행·수정은 하지 않는다."""
+    try:
+        notes = json.loads((DATA / "보충메모.json").read_text(encoding="utf-8-sig"))
+    except Exception:
+        return []
+    names = [n for n in notes.get("scheduled") or [] if isinstance(n, str) and n]
+    if not names:
+        return []
+    ps = SCHED_PS.format(names=ps_quote_list(names))
+    try:
+        enc = base64.b64encode(ps.encode("utf-16-le")).decode()
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
+                           capture_output=True, timeout=60)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.decode("utf-8", "replace")[:300])
+        out = r.stdout.decode("utf-8", "replace").strip()
+        data = json.loads(out) if out else []
+        if isinstance(data, dict):
+            data = [data]
+    except Exception as e:
+        errors.append(f"예약 작업 읽기 실패: {e}")
+        return []
+    found = {d["n"]: d for d in data}
+    items = []
+    for n in names:
+        d = found.get(n)
+        warnings = []
+        if d is None:
+            warnings.append("예약 작업 없음")
+            d = {}
+        elif d.get("res") not in (0, None) and d.get("last"):
+            warnings.append(f"마지막 실행 결과 코드 {d['res']}")
+        cmd = " ".join(x for x in (d.get("exe") or "", d.get("arg") or "") if x)
+        rep = human_interval(d.get("rep") or "")
+        items.append({
+            "id": "task:" + n, "name": n, "kind": "scheduled", "category": "예약 작업",
+            "summary": ("반복 간격 " + rep + ". " if rep else "") + ("실행 내용: " + cmd if cmd else ""),
+            "action": "view", "run_path": "", "target": "", "location": "", "trigger": "",
+            "version": "", "updated": "", "status": SCHED_STATE.get(d.get("s", ""), d.get("s", "")),
+            # 사용 안 함 상태에서도 스케줄러가 다음 실행 시각을 돌려주지만 실제로는 실행되지 않으므로 비운다.
+            "next_run": "" if d.get("s") == "Disabled" else d.get("next", ""), "last_run": d.get("last", ""),
+            "last_result": "" if d.get("res") is None else str(d.get("res")),
+            "confirm": False, "warnings": warnings, "sources": ["보충메모 scheduled", "작업 스케줄러"], "hidden": False,
+        })
+    return items
+
+
 DEFAULT_ENV = {
     "skill": "Claude Code(이 PC). 문구를 복사해 Claude Code 대화창에 붙여 넣으면 스킬이 실행된다",
     "program": "Windows(이 PC). [실행]을 누르면 바로 실행된다",
     "script": "Windows(이 PC)의 Python 3.12. [실행]하면 콘솔 창이 열리고 폴더 경로를 묻는다",
     "guide": "",
+    "scheduled": "Windows 작업 스케줄러(이 PC). 현황판은 상태만 보여 주고 실행·수정하지 않는다",
 }
+
+
+# 앱의 편집 화면에서 고칠 수 있는 필드. 보충메모로 덮어쓰기 전 수집값을 collected에 남겨 비교·되돌리기에 쓴다.
+EDITABLE = ("name", "category", "trigger", "env", "hidden")
 
 
 def apply_notes(items: list[dict], errors: list) -> tuple[list[dict], list[str]]:
@@ -284,8 +364,10 @@ def apply_notes(items: list[dict], errors: list) -> tuple[list[dict], list[str]]
             orphans.append(iid)
             continue
         for k, v in over.items():
-            if k in ("id", "kind", "sources", "warnings"):
+            if k in ("id", "kind", "sources", "warnings", "collected"):
                 continue
+            if k in EDITABLE:
+                it.setdefault("collected", {}).setdefault(k, it.get(k))
             if k == "target":
                 it[k] = v
                 it["warnings"] = [w for w in it["warnings"] if w != "경로 없음"] + ([] if Path(v).exists() else ["경로 없음"])
@@ -303,6 +385,7 @@ def build() -> dict:
     items += skills
     items += collect_guides(catalog, {s["name"] for s in skills})
     items += collect_scripts()
+    items += collect_scheduled(errors)
     for it in items:  # 종류별 기본 사용 환경. 항목마다 다른 조건은 보충메모의 env로 덮어쓴다.
         it["env"] = DEFAULT_ENV.get(it["kind"], "")
     items, orphans = apply_notes(items, errors)

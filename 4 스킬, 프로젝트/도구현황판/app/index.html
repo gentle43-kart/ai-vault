@@ -58,6 +58,15 @@ details{font-size:14px;color:var(--mute);max-width:72ch}
 .confirm{border:2px solid var(--red);padding:14px 16px;margin:0 0 18px;max-width:680px}
 .confirm p{margin:0 0 10px}
 .empty{padding:40px 16px;color:var(--mute)}
+.edit{border:2px solid var(--line);padding:16px;margin:0 0 22px;max-width:720px;display:grid;gap:12px}
+.edit label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.edit label small{font-size:13px}
+.edit input[type=text],.edit textarea{font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.edit textarea{min-height:5em;resize:vertical}
+.edit .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px}
+.edit .chk input{width:20px;height:20px}
+.edit .btns{display:flex;flex-wrap:wrap;gap:10px}
+.row .h{font-size:12px;color:var(--mute);flex:none}
 #gate{padding:40px max(3vw,16px);max-width:720px}
 #gate p{font-size:17px}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#list{border-right:0;border-bottom:2px solid var(--line);max-height:45vh}#card{max-height:none}}
@@ -74,6 +83,7 @@ details{font-size:14px;color:var(--mute);max-width:72ch}
     <input type="search" id="q" placeholder="이름·설명·문구 검색 ( / )" aria-label="검색">
     <div class="chips" id="chips"></div>
     <span class="spacer"></span>
+    <button id="showhid" hidden aria-pressed="false" title="숨김으로 지정한 항목도 목록에 보여 줍니다">숨김 보기</button>
     <button id="rescan">다시 수집</button>
     <button id="permset" title="전체 접근 권한을 켜고 끄는 설정 화면을 엽니다">권한 설정</button>
   </div>
@@ -86,13 +96,25 @@ details{font-size:14px;color:var(--mute);max-width:72ch}
 </main>
 <script type="module">
 {
-const APP_VER = "6";
+const APP_VER = "8";
 const HOME = "J:/AI 자료/4 스킬, 프로젝트/도구현황판";
 const LIST = HOME + "/data/도구목록.json";
 const LOG = HOME + "/data/실행기록.log";
+const NOTES = HOME + "/data/보충메모.json";
+const COLLECTOR = HOME + "/build_inventory.py";
 const KIND = { program: "프로그램", skill: "스킬", script: "스크립트", guide: "지침", scheduled: "예약" };
 const KS = { program: "PRG", skill: "SKILL", script: "PY", guide: "DOC", scheduled: "TASK" };
-const CAT_ORDER = ["심의", "문서", "자료", "녹음", "번역·스크랩", "백업", "도구 제작·점검", "지침", "미분류"];
+const CAT_ORDER = ["심의", "문서", "자료", "녹음", "번역·스크랩", "백업", "도구 제작·점검", "지침", "예약 작업", "미분류"];
+const SCHED_STATE = { Ready: "사용 중", Disabled: "사용 안 함", Running: "실행 중", Queued: "대기" };
+// 예약 작업 한 개의 상태를 읽는다(읽기 전용). 수집기 build_inventory.py의 SCHED_PS와 같은 내용이다.
+const schedPs = name => "$n=@('" + name.replace(/'/g, "''") + "');" +
+  "Get-ScheduledTask | Where-Object { $n -contains $_.TaskName } | ForEach-Object {" +
+  "$i=$_ | Get-ScheduledTaskInfo; $a=$_.Actions | Select-Object -First 1; $t=$_.Triggers | Select-Object -First 1;" +
+  "[pscustomobject]@{n=$_.TaskName; s=[string]$_.State;" +
+  "next=$(if($i.NextRunTime){$i.NextRunTime.ToString('yyyy-MM-dd HH:mm')}else{''});" +
+  "last=$(if($i.LastRunTime -and $i.LastRunTime.Year -gt 2000){$i.LastRunTime.ToString('yyyy-MM-dd HH:mm')}else{''});" +
+  "res=$i.LastTaskResult; exe=$a.Execute; arg=$a.Arguments; rep=$(if($t){[string]$t.Repetition.Interval}else{''})} }" +
+  " | ConvertTo-Json -Compress";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const enc = s => { let b = ""; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b += String.fromCharCode(c & 255, c >> 8); } return btoa(b); };
@@ -100,6 +122,11 @@ const ps = cmd => "powershell -NoProfile -NonInteractive -EncodedCommand " + enc
 $("ver").textContent = APP_VER;
 
 let desktop = null, inv = null, items = [], view = [], selId = null, kind = "all", pending = null;
+const live = {}; // 예약 작업 실시간 조회 결과: id → { at, err }
+let all = [], showHidden = false, editing = null, saving = false;
+// 편집할 수 있는 필드. 호출 문구는 스킬만, 예약 작업은 편집하지 않는다.
+const editFields = i => i.kind === "scheduled" ? [] : ["name", "category", ...(i.kind === "skill" ? ["trigger"] : []), "env", "hidden"];
+const base = (i, f) => i.collected && f in i.collected ? i.collected[f] : i[f]; // 보충메모로 덮어쓰기 전 수집값
 const note = (msg, bad) => { $("note").textContent = msg || ""; $("note").style.borderLeftColor = bad ? "var(--red)" : "var(--line)"; };
 const fmtTime = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const winPath = p => String(p || "").replace(/\//g, "\\");
@@ -110,12 +137,16 @@ async function load() {
     const text = await desktop.fs.readFile(LIST, "utf8");
     inv = JSON.parse(text);
     if (inv.schema !== 1) { note("목록 파일의 형식 번호(" + inv.schema + ")를 이 판의 앱이 모릅니다. 앱을 갱신해야 합니다.", true); }
-    items = (inv.items || []).filter(i => !i.hidden);
+    all = inv.items || [];
+    items = showHidden ? all : all.filter(i => !i.hidden);
     note(inv.errors?.length ? "수집 중 오류: " + inv.errors.join(" / ") : "", true);
   } catch (e) {
     items = []; inv = null;
     note(e.message.startsWith("ENOENT") ? "목록이 없습니다. [다시 수집]을 누르거나 도구 폴더에서 python build_inventory.py를 실행하세요." : "목록을 읽지 못했습니다: " + e.message, true);
   }
+  const nh = all.filter(i => i.hidden).length;
+  $("showhid").hidden = !nh && !showHidden; $("showhid").textContent = "숨김 보기 " + nh;
+  $("showhid").classList.toggle("on", showHidden); $("showhid").setAttribute("aria-pressed", showHidden);
   drawMeta(); drawChips(); filter();
 }
 
@@ -136,7 +167,7 @@ function filter() {
   const cats = [...new Set(view.map(i => i.category || "미분류"))].sort((a, b) => (CAT_ORDER.indexOf(a) + 99) % 99 - (CAT_ORDER.indexOf(b) + 99) % 99 || a.localeCompare(b));
   view = cats.flatMap(c => view.filter(i => (i.category || "미분류") === c));
   $("list").innerHTML = view.length ? cats.map(c => `<div class="grp">${esc(c)}</div>` + view.filter(i => (i.category || "미분류") === c).map(i =>
-    `<div class="row${i.id === selId ? " sel" : ""}" role="option" tabindex="-1" aria-selected="${i.id === selId}" data-id="${esc(i.id)}"><span class="k">${KS[i.kind] || ""}</span><span class="n">${esc(i.name)}</span>${i.warnings?.length ? '<span class="w" title="경고">!</span>' : ""}</div>`).join("")).join("")
+    `<div class="row${i.id === selId ? " sel" : ""}" role="option" tabindex="-1" aria-selected="${i.id === selId}" data-id="${esc(i.id)}"><span class="k">${KS[i.kind] || ""}</span><span class="n">${esc(i.name)}</span>${i.hidden ? '<span class="h">숨김</span>' : ""}${i.warnings?.length ? '<span class="w" title="경고">!</span>' : ""}</div>`).join("")).join("")
     : `<div class="empty">${inv ? "조건에 맞는 도구가 없습니다." : "목록이 아직 없습니다."}</div>`;
   if (!view.some(i => i.id === selId)) selId = view[0]?.id ?? null;
   markSel(); drawCard();
@@ -154,7 +185,15 @@ function drawCard() {
   if (i.action === "copy") acts.push(`<button class="main" data-a="copy">문구 복사</button>`);
   if (i.action === "view" && i.target) acts.push(`<button class="main" data-a="open">문서 열기</button>`);
   if (i.target || i.location) acts.push(`<button data-a="reveal">위치 열기</button>`);
-  const rows = [["사용 환경", i.env], ["대상", i.target], ["실행 파일", i.run_path], ["위치", i.location], ["설치본", i.installed], ["버전", i.version], ["수정일", i.updated], ["상태", i.status], ["출처", (i.sources || []).join(", ")]].filter(r => r[1]);
+  if (editFields(i).length && editing !== i.id) acts.push(`<button data-a="edit">편집</button>`);
+  const sched = i.kind === "scheduled" ? [
+    ["상태", i.status || "확인 안 됨"],
+    ["다음 실행", i.next_run || (i.status === "사용 안 함" ? "없음(사용 안 함 상태라 실행되지 않음)" : "없음")],
+    ["마지막 실행", i.last_run || "기록 없음"],
+    ["결과 코드", i.last_result === "" || i.last_result == null ? "" : i.last_result === "0" ? "0(정상 종료)" : i.last_result + "(0이 아니면 실패일 수 있음)"],
+    ["조회 시각", live[i.id]?.at ? "실시간 " + live[i.id].at : live[i.id]?.err ? "실시간 조회 실패, 수집 때 값: " + live[i.id].err : live[i.id] ? "조회 중…" : "수집 때 값"],
+  ] : [];
+  const rows = [...sched, ["사용 환경", i.env], ["대상", i.target], ["실행 파일", i.run_path], ["위치", i.location], ["설치본", i.installed], ["버전", i.version], ["수정일", i.updated], ["상태", i.kind === "scheduled" ? "" : i.status], ["출처", (i.sources || []).join(", ")]].filter(r => r[1]);
   $("card").innerHTML = `
     <h2>${esc(i.name)}</h2>
     <div class="tags">${esc(KIND[i.kind] || i.kind)} · ${esc(i.category || "미분류")}${i.kind === "skill" && i.name !== i.id.slice(6) ? " · " + esc(i.id.slice(6)) : ""}</div>
@@ -162,9 +201,49 @@ function drawCard() {
     ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ""}
     ${i.trigger ? `<div class="trig"><small>Claude에 붙여 넣을 호출 문구</small><div>${esc(i.trigger)}</div></div>` : ""}
     ${pending === i.id ? `<div class="confirm"><p><b>${esc(i.name)}</b>을(를) 실행합니다. 확인이 필요한 항목으로 지정돼 있습니다.</p><button class="go" data-a="run-yes">실행</button> <button data-a="run-no">취소</button></div>` : ""}
+    ${editing === i.id ? editForm(i) : ""}
     <div class="acts">${acts.join("")}</div>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
     ${i.description && i.description !== i.summary ? `<details><summary>전체 설명</summary><p>${esc(i.description)}</p></details>` : ""}`;
+}
+
+function editForm(i) {
+  const f = editFields(i), cats = [...new Set([...CAT_ORDER, ...all.map(x => x.category).filter(Boolean)])];
+  const was = k => { const b = base(i, k); return b !== i[k] ? `<small>수집값: ${esc(b === "" || b == null ? "(비어 있음)" : b)}</small>` : ""; };
+  return `<form class="edit" id="ef" autocomplete="off">
+    <label>표시 이름 ${was("name")}<input type="text" name="name" value="${esc(i.name)}"></label>
+    <label>분류 ${was("category")}<input type="text" name="category" list="catlist" value="${esc(i.category)}"><datalist id="catlist">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist></label>
+    ${f.includes("trigger") ? `<label>호출 문구 ${was("trigger")}<input type="text" name="trigger" value="${esc(i.trigger)}"></label>` : ""}
+    <label>사용 환경 ${was("env")}<textarea name="env">${esc(i.env)}</textarea></label>
+    <label class="chk"><input type="checkbox" name="hidden" ${i.hidden ? "checked" : ""}> 목록에서 숨김</label>
+    <div class="btns"><button class="main" type="submit" ${saving ? "disabled" : ""}>저장</button><button type="button" data-a="edit-no">취소</button><button type="button" data-a="edit-reset" title="이 칸들에 적은 보충값만 지우고 수집값으로 돌아갑니다. 실행 확인(confirm) 같은 다른 보충값은 그대로 둡니다">편집 칸 보충값 지우기</button></div>
+    <small>저장하면 보충메모.json을 보충메모.json.bak으로 백업한 뒤 이 항목의 바꾼 칸만 쓰고, 목록을 다시 수집합니다.</small>
+  </form>`;
+}
+
+// 보충메모에서 이 항목의 편집 칸만 고친다. 다른 항목, 다른 키(confirm·target 등), scheduled·_설명은 그대로 둔다.
+async function saveNote(i, vals) {
+  if (saving) return; saving = true; drawCard();
+  try {
+    const text = await desktop.fs.readFile(NOTES, "utf8");
+    const notes = JSON.parse(text.replace(/^\ufeff/, ""));
+    if (!notes || typeof notes !== "object") throw new Error("보충메모 형식이 올바르지 않습니다");
+    await desktop.fs.writeFile(NOTES + ".bak", text, "utf8");
+    notes.items = notes.items || {};
+    const cur = { ...(notes.items[i.id] || {}) };
+    for (const f of editFields(i)) {
+      const b = base(i, f);
+      let v = vals[f];
+      if (f !== "hidden") { v = String(v ?? "").trim(); if (!v && (f === "name" || f === "category")) v = b; }
+      if (v === b || (f === "hidden" && !v && !b)) delete cur[f]; else cur[f] = v;
+    }
+    if (Object.keys(cur).length) notes.items[i.id] = cur; else delete notes.items[i.id];
+    const crlf = text.includes("\r\n") ? "\r\n" : "\n";
+    await desktop.fs.writeFile(NOTES + ".tmp", JSON.stringify(notes, null, 2).replace(/\n/g, crlf) + crlf, "utf8");
+    await desktop.fs.rename(NOTES + ".tmp", NOTES);
+    editing = null; saving = false;
+    await rescan("보충메모를 저장하고 다시 수집했습니다(백업: 보충메모.json.bak).");
+  } catch (e) { saving = false; drawCard(); note("보충메모를 저장하지 못했습니다(파일은 바뀌지 않았습니다): " + e.message, true); }
 }
 
 async function logLine(i, result) {
@@ -210,12 +289,38 @@ function copy(i) {
   });
 }
 
-async function rescan() {
+// 예약 작업 카드를 열 때 그 작업 하나만 작업 스케줄러에서 다시 읽는다. 실행·수정은 하지 않는다.
+async function refreshSched() {
+  const i = items.find(x => x.id === selId);
+  if (!i || i.kind !== "scheduled") return;
+  live[i.id] = {}; drawCard();
+  try {
+    const r = await desktop.childProcess.exec(ps(schedPs(i.name)), { timeout: 20000 });
+    if (r.code !== 0) throw new Error((r.stderr || "").trim().slice(0, 200) || "종료 코드 " + r.code);
+    const out = (r.stdout || "").trim();
+    const d = out ? JSON.parse(out) : null;
+    const t = Array.isArray(d) ? d[0] : d;
+    if (!t) { i.status = "없음"; i.warnings = [...new Set([...(i.warnings || []), "예약 작업 없음"])]; }
+    else {
+      i.status = SCHED_STATE[t.s] ?? t.s;
+      i.next_run = t.s === "Disabled" ? "" : t.next || "";
+      i.last_run = t.last || "";
+      i.last_result = t.res == null ? "" : String(t.res);
+    }
+    const now = new Date();
+    live[i.id] = { at: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}` };
+  } catch (e) { live[i.id] = { err: e.message }; }
+  if (selId === i.id) drawCard();
+}
+
+async function rescan(okMsg) {
   const b = $("rescan"); b.disabled = true; b.textContent = "수집 중…";
   try {
+    // 수집기가 없으면 python의 오류 문구가 시스템 코드페이지로 나와 한글이 깨지므로 먼저 확인한다(B02).
+    if (!(await desktop.fs.exists(COLLECTOR).catch(() => false))) throw new Error("수집기 파일이 없습니다: " + winPath(COLLECTOR));
     const r = await desktop.childProcess.exec("python build_inventory.py", { cwd: winPath(HOME), timeout: 90000 });
     if (r.code !== 0) throw new Error((r.stderr || r.stdout || "").trim().slice(-300));
-    await load(); note("다시 수집했습니다. " + (r.stdout.split("\n")[0] || ""));
+    await load(); note((typeof okMsg === "string" ? okMsg + " " : "다시 수집했습니다. ") + (r.stdout.split("\n")[0] || ""));
   } catch (e) { note("수집 실패, 이전 목록을 그대로 둡니다: " + e.message, true); }
   b.disabled = false; b.textContent = "다시 수집";
 }
@@ -225,22 +330,30 @@ function bind() {
   if (bound) return; bound = true;
   $("q").addEventListener("input", filter);
   $("chips").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; kind = b.dataset.k; drawChips(); filter(); });
-  $("list").addEventListener("click", e => { const r = e.target.closest(".row"); if (!r) return; selId = r.dataset.id; pending = null; markSel(); drawCard(); });
+  $("list").addEventListener("click", e => { const r = e.target.closest(".row"); if (!r) return; if (r.dataset.id !== selId) editing = null; selId = r.dataset.id; pending = null; markSel(); drawCard(); refreshSched(); });
+  $("card").addEventListener("submit", e => {
+    e.preventDefault(); const i = items.find(x => x.id === selId); if (!i) return;
+    const g = n => e.target.querySelector(`[name="${n}"]`);
+    saveNote(i, { name: g("name").value, category: g("category").value, trigger: g("trigger")?.value, env: g("env").value, hidden: g("hidden").checked });
+  });
+  $("showhid").addEventListener("click", () => { showHidden = !showHidden; load(); });
   $("card").addEventListener("click", e => {
     const b = e.target.closest("button[data-a]"); if (!b) return;
     const i = items.find(x => x.id === selId); if (!i) return;
-    ({ run: () => run(i), "run-yes": () => run(i, true), "run-no": () => { pending = null; drawCard(); }, copy: () => copy(i), reveal: () => reveal(i), open: () => openDoc(i) })[b.dataset.a]?.();
+    ({ run: () => run(i), "run-yes": () => run(i, true), "run-no": () => { pending = null; drawCard(); }, copy: () => copy(i), reveal: () => reveal(i), open: () => openDoc(i),
+      edit: () => { editing = i.id; drawCard(); $("ef")?.querySelector("input").focus(); }, "edit-no": () => { editing = null; drawCard(); },
+      "edit-reset": () => saveNote(i, Object.fromEntries(editFields(i).map(f => [f, base(i, f)]))) })[b.dataset.a]?.();
   });
-  $("rescan").addEventListener("click", rescan);
+  $("rescan").addEventListener("click", () => rescan());
   $("permset").addEventListener("click", () => desktop.permissions.manage().then(start, e => note("권한 설정을 열지 못했습니다: " + e.message, true)));
   document.addEventListener("keydown", e => {
-    if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); return; }
+    if (e.key === "/" && !e.target.closest("input,textarea")) { e.preventDefault(); $("q").focus(); return; }
     if (!["ArrowDown", "ArrowUp", "Enter"].includes(e.key) || e.target.closest("#card")) return;
     const k = view.findIndex(i => i.id === selId);
-    if (e.key === "Enter") { const i = view[k]; if (!i) return; e.preventDefault(); i.action === "run" ? run(i) : i.action === "copy" ? copy(i) : openDoc(i); return; }
+    if (e.key === "Enter") { const i = view[k]; if (!i) return; e.preventDefault(); i.action === "run" ? run(i) : i.action === "copy" ? copy(i) : i.target ? openDoc(i) : null; return; }
     e.preventDefault();
     const n = view[Math.max(0, Math.min(view.length - 1, k + (e.key === "ArrowDown" ? 1 : -1)))];
-    if (n) { selId = n.id; pending = null; markSel(); drawCard(); $("list").querySelector(".row.sel")?.scrollIntoView({ block: "nearest" }); }
+    if (n) { if (n.id !== selId) editing = null; selId = n.id; pending = null; markSel(); drawCard(); refreshSched(); $("list").querySelector(".row.sel")?.scrollIntoView({ block: "nearest" }); }
   });
 }
 
