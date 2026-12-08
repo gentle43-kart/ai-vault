@@ -7,73 +7,92 @@
 <meta name="claude:search" content="내 PC에 흩어진 스킬, 바로가기, 스크립트, 지침을 한 화면에서 찾아보고 실행하는 데스크톱 앱입니다. 왼쪽 목록에서 도구를 고르면 오른쪽 카드에 설명과 위치가 나오고, 실행하거나 폴더를 열거나 스킬 호출 문구를 복사할 수 있습니다. 런처, 도구 목록, 대시보드에 해당합니다.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: 조용하고 정확한 작업 도구. IDEA: 역 출발 안내판 — 분류가 노선, 도구가 행, 오른쪽 카드가 승강장 안내.
-   PICTURE: 목록과 카드 자체. COLOUR: 흰 바탕·검정·신호 빨강(경고·실행), 밤에는 #0e0e0e.
-   TYPE: Archivo(숫자·제목) + Noto Sans KR. LAYOUT: 상단 굵은 선, 왼쪽 목록 380px, 오른쪽 카드. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#ececec);--mute:light-dark(#666,#9c9c9c);--line:light-dark(#111,#e6e6e6);--hair:light-dark(#d9d9d9,#2c2c2c);--soft:light-dark(#f3f3f3,#191919);--red:#e4002b;--sel:light-dark(#111,#ececec);--selink:light-dark(#fff,#0e0e0e)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
-header{padding:20px max(3vw,16px) 12px;border-top:8px solid var(--line)}
-.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px}
-h1{font:800 clamp(28px,4vw,40px)/1.05 "Archivo","Noto Sans KR",sans-serif;font-stretch:112%;margin:0}
-.meta{color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 14px}
-.meta b{color:var(--ink);font:700 15px "Archivo",sans-serif}
-.meta .warn b{color:var(--red)}
+/* 디자인 시스템: 앰버 코발트(현황·분석, 라이트 전용). 판 10부터 적용.
+   바탕 bg-subtle #f7f7f8, 패널·카드 흰색 + 1px #d9d9e0 + shadow-sm. 실행·선택은 코발트 #0051c3,
+   앰버는 즐겨찾기 별 같은 작은 강조에만, 경고는 error-fg #b4232a. 글자 Inter + Pretendard(없으면 맑은 고딕). */
+:root{color-scheme:light;
+--bg:#f7f7f8;--base:#fff;--ink:#1d1d1f;--mute:#5f6067;--tert:#797a80;
+--line:#d9d9e0;--hair:#ececf0;--strong:#b6b7bd;
+--act:#0051c3;--act6:#003e9b;--act7:#002f75;--act50:#eaf2ff;--act100:#d5e6ff;
+--amber:#f38020;--amber7:#aa5510;
+--err:#b4232a;--errbg:#fdeaea;--warnfg:#8a5600;--warnbg:#fff2d8;
+--r-md:6px;--r-lg:8px;--sh:0 1px 2px rgba(0,0,0,.06);
+--sans:Inter,Pretendard,"Apple SD Gothic Neo","Malgun Gothic",-apple-system,"Segoe UI",sans-serif;
+--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
 [hidden]{display:none!important}
-.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
-input[type=search]{font:inherit;font-size:16px;height:44px;padding:0 12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:min(340px,100%)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+header{padding:18px 24px 14px;background:var(--base);border-bottom:1px solid var(--line);border-top:4px solid var(--act)}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px}
+h1{font:700 28px/1.15 var(--sans);letter-spacing:-.01em;margin:0}
+.meta{color:var(--mute);font-size:13px;display:flex;flex-wrap:wrap;gap:6px 8px}
+.meta span{background:var(--bg);border:1px solid var(--hair);border-radius:9999px;padding:2px 10px}
+.meta b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.meta .warn{background:var(--errbg);border-color:var(--errbg);color:var(--err)}
+.meta .warn b{color:var(--err)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+input[type=search]{font:inherit;font-size:15px;height:40px;padding:0 12px;border:1px solid var(--strong);border-radius:var(--r-md);background:var(--base);color:var(--ink);width:min(340px,100%)}
+input::placeholder{color:var(--tert)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-button{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
-button.on,button.main{background:var(--ink);color:var(--bg)}
-button.go{background:var(--red);border-color:var(--red);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid var(--red);outline-offset:2px}
-.chips button{min-height:36px;padding:0 12px;font-weight:500;font-size:14px}
+button{font:inherit;font-weight:600;font-size:14px;min-height:40px;padding:0 14px;border:1px solid var(--strong);border-radius:var(--r-md);background:var(--base);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){background:var(--bg);border-color:var(--mute)}
+button.on,button.main{background:var(--act50);border-color:var(--act);color:var(--act7)}
+button.on:hover,button.main:hover:not(:disabled){background:var(--act100);border-color:var(--act)}
+button.go{background:var(--act);border-color:var(--act);color:#fff}
+button.go:hover:not(:disabled){background:var(--act6);border-color:var(--act6)}
+button.go:active{background:var(--act7)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.row:focus-visible{outline:2px solid var(--act);outline-offset:1px;box-shadow:0 0 0 4px var(--act100)}
+.chips button{min-height:34px;padding:0 12px;font-weight:500;font-size:13px;border-radius:9999px;border-color:var(--line)}
+.chips button.on{background:var(--act);border-color:var(--act);color:#fff;font-weight:600}
 .spacer{flex:1}
-#note{margin:0 max(3vw,16px);padding:10px 14px;background:var(--soft);border-left:4px solid var(--red);font-size:14px}
+#note{margin:14px 24px 0;padding:10px 14px;background:var(--act50);color:var(--act7);border:1px solid var(--act100);border-left:4px solid var(--act);border-radius:var(--r-lg);font-size:14px;font-weight:500}
+#note.bad{background:var(--errbg);color:var(--err);border-color:#f3c2c4;border-left-color:var(--err)}
 #note:empty{display:none}
-main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:0;border-top:2px solid var(--line);margin-top:14px;min-height:calc(100vh - 190px)}
-#list{border-right:2px solid var(--line);overflow:auto;max-height:calc(100vh - 190px)}
-.grp{font:700 13px "Noto Sans KR",sans-serif;color:var(--mute);padding:14px 16px 4px;position:sticky;top:0;background:var(--bg)}
-.row{display:flex;gap:10px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--hair);cursor:pointer;min-height:44px}
-.row .k{font:700 11px "Archivo",sans-serif;color:var(--mute);width:42px;flex:none}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;padding:16px 24px 24px;min-height:calc(100vh - 200px)}
+#list,#card{background:var(--base);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh)}
+#list{overflow:auto;max-height:calc(100vh - 200px)}
+.grp{font:600 12px/1.3 var(--sans);letter-spacing:.04em;color:var(--mute);padding:12px 16px 6px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--hair);z-index:1}
+.row{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--hair);border-left:3px solid transparent;cursor:pointer;min-height:44px;font-size:15px}
+.row:hover{background:var(--bg)}
+.row .k{font:600 11px/1 var(--sans);letter-spacing:.04em;color:var(--mute);background:var(--hair);border-radius:4px;padding:4px 0;width:44px;text-align:center;flex:none}
 .row .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .w{color:var(--red);font-weight:700;flex:none}
-.row.sel{background:var(--sel);color:var(--selink)}.row.sel .k{color:inherit}
-#card{padding:24px max(3vw,20px);overflow:auto;max-height:calc(100vh - 190px)}
-#card h2{font:800 clamp(24px,3vw,34px)/1.1 "Archivo","Noto Sans KR",sans-serif;margin:0 0 6px;text-wrap:balance}
+.row .w{color:var(--err);font-weight:700;flex:none}
+.row.sel{background:var(--act50);border-left-color:var(--act);color:var(--act7);font-weight:600}
+.row.sel .k{background:var(--act100);color:var(--act7)}
+#card{padding:24px;overflow:auto;max-height:calc(100vh - 200px)}
+#card h2{font:700 26px/1.25 var(--sans);letter-spacing:-.01em;margin:0 0 6px;text-wrap:balance}
 .tags{color:var(--mute);font-size:14px;margin-bottom:16px}
-.sum{font-size:17px;max-width:68ch;margin:0 0 18px}
-.trig{border:2px solid var(--line);padding:14px 16px;margin:0 0 18px;max-width:680px}
-.trig small{display:block;color:var(--mute);font-size:13px}
-.trig div{font:700 22px/1.35 "Noto Sans KR",sans-serif;margin-top:4px;user-select:all}
-.acts{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}
-dl{display:grid;grid-template-columns:7em minmax(0,1fr);gap:6px 14px;margin:0 0 18px;font-size:14px}
-dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
-.warns{color:var(--red);font-weight:700;margin:0 0 16px;padding-left:1.2em}
+.sum{font-size:16px;line-height:1.6;max-width:68ch;margin:0 0 18px}
+.trig{background:var(--act50);border:1px solid var(--act100);border-left:4px solid var(--act);border-radius:var(--r-lg);padding:14px 16px;margin:0 0 18px;max-width:680px}
+.trig small{display:block;color:var(--act7);font-size:12px;font-weight:600;letter-spacing:.04em}
+.trig div{font:700 20px/1.4 var(--sans);color:var(--ink);margin-top:4px;user-select:all}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+dl{display:grid;grid-template-columns:7em minmax(0,1fr);gap:8px 14px;margin:0 0 18px;font-size:14px;padding:14px 16px;background:var(--bg);border-radius:var(--r-lg)}
+dt{color:var(--mute);font-weight:600}dd{margin:0;overflow-wrap:anywhere}
+.warns{color:var(--err);background:var(--errbg);border-radius:var(--r-lg);font-weight:600;margin:0 0 16px;padding:10px 14px 10px 2em}
 details{font-size:14px;color:var(--mute);max-width:72ch}
-.confirm{border:2px solid var(--red);padding:14px 16px;margin:0 0 18px;max-width:680px}
-.confirm p{margin:0 0 10px}
-.empty{padding:40px 16px;color:var(--mute)}
-.edit{border:2px solid var(--line);padding:16px;margin:0 0 22px;max-width:720px;display:grid;gap:12px}
-.edit label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
-.edit label small{font-size:13px}
-.edit input[type=text],.edit textarea{font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.confirm{background:var(--errbg);border:1px solid #f3c2c4;border-left:4px solid var(--err);border-radius:var(--r-lg);padding:14px 16px;margin:0 0 18px;max-width:680px}
+.confirm p{margin:0 0 10px;font-weight:500}
+.empty{padding:40px 16px;color:var(--mute);text-align:center}
+.edit{background:var(--base);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh);padding:16px;margin:0 0 22px;max-width:720px;display:grid;gap:12px}
+.edit label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}
+.edit label small{font-size:12px;font-weight:400}
+.edit input[type=text],.edit textarea{font:inherit;font-size:15px;font-weight:400;padding:8px 10px;border:1px solid var(--strong);border-radius:var(--r-md);background:var(--base);color:var(--ink);width:100%}
 .edit textarea{min-height:5em;resize:vertical}
-.edit .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px}
-.edit .chk input{width:20px;height:20px}
-.edit .btns{display:flex;flex-wrap:wrap;gap:10px}
-.row .h{font-size:12px;color:var(--mute);flex:none}
-.row .f{color:var(--red);flex:none}.row.sel .f{color:inherit}
-.hint{border:2px dashed var(--line);padding:12px 16px;margin:0 0 18px;max-width:680px;font-size:14px}
+.edit .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;font-weight:500}
+.edit .chk input{width:18px;height:18px;accent-color:var(--act)}
+.edit .btns{display:flex;flex-wrap:wrap;gap:8px}
+.row .h{font-size:12px;color:var(--mute);background:var(--hair);border-radius:9999px;padding:1px 8px;flex:none}
+.row .f{color:var(--amber7);flex:none}.row.sel .f{color:var(--amber7)}
+.hint{background:var(--bg);border:1px dashed var(--strong);border-radius:var(--r-lg);padding:12px 16px;margin:0 0 18px;max-width:680px;font-size:14px}
 .hint p{margin:0 0 6px}.hint ol{margin:0;padding-left:1.4em}
-#gate{padding:40px max(3vw,16px);max-width:720px}
-#gate p{font-size:17px}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#list{border-right:0;border-bottom:2px solid var(--line);max-height:45vh}#card{max-height:none}}
-@media(prefers-reduced-motion:no-preference){.row{transition:background .12s}}
+#gate{margin:24px;padding:24px;max-width:720px;background:var(--base);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh)}
+#gate p{font-size:16px}
+@media(max-width:760px){header{padding:14px 16px}main{grid-template-columns:minmax(0,1fr);padding:12px 16px}#list{max-height:45vh}#card{max-height:none}}
+@media(prefers-reduced-motion:no-preference){.row,button{transition:background .1s cubic-bezier(.4,0,.2,1),border-color .1s}}
 </style>
 </head>
 <body>
@@ -100,7 +119,7 @@ details{font-size:14px;color:var(--mute);max-width:72ch}
 </main>
 <script type="module">
 {
-const APP_VER = "9";
+const APP_VER = "10";
 const HOME = "J:/AI 자료/4 스킬, 프로젝트/도구현황판";
 const LIST = HOME + "/data/도구목록.json";
 const LOG = HOME + "/data/실행기록.log";
@@ -134,7 +153,7 @@ let recent = []; // 최근 실행 id, 최신순(실행기록.log에서 읽음)
 // 편집할 수 있는 필드. 호출 문구는 스킬만, 예약 작업은 편집하지 않는다.
 const editFields = i => i.kind === "scheduled" ? [] : ["name", "category", ...(i.kind === "skill" ? ["trigger"] : []), "env", "hidden"];
 const base = (i, f) => i.collected && f in i.collected ? i.collected[f] : i[f]; // 보충메모로 덮어쓰기 전 수집값
-const note = (msg, bad) => { $("note").textContent = msg || ""; $("note").style.borderLeftColor = bad ? "var(--red)" : "var(--line)"; };
+const note = (msg, bad) => { $("note").textContent = msg || ""; $("note").classList.toggle("bad", !!bad); };
 const fmtTime = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const winPath = p => String(p || "").replace(/\//g, "\\");
 const safe = p => p && !/["%^\r\n]/.test(p);
