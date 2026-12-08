@@ -1,0 +1,61 @@
+{
+  "at": "Tue Dec 08 2026 11:03:23 GMT+0900 (한국 표준시)",
+  "platform": "win32",
+  "fullAccess": "granted",
+  "results": [
+    {
+      "no": "T1",
+      "name": "실행 모음 폴더 목록 읽기(fs.readdir)",
+      "ok": true,
+      "msg": "15개: 00 안내.md | 1 문서 - 한글 PDF 변환 폴더(SOURCE·OUTPUT).lnk | 1 문서 - 한글을 HWPX로 일괄 변환.lnk | 1 문서 - 한글을 PDF로 일괄 변환.lnk | 2 자료 - 국회 법률안 모니터링 화면.lnk | 2 자료 - 유튜브 대본 추출.lnk | 3 녹음 - 로컬 전용 예약.lnk | 3 녹음 - 코덱스 결과 저장.lnk | 4 번역 - 드래그 번역 확장 설치·사용법.lnk | 4 번역 - 드래그 번역(PC 프로그램).lnk | 4 스크랩 - 선택글 스크랩 확장 설치·사용법.lnk | 5 백업 - D 백업만.lnk | 5 백업 - D 복원시험(3개월마다).lnk | 5 백업 - D와 OneDrive 백업(매주).lnk | 5 백업 - OneDrive 복원시험(3개월마다).lnk"
+    },
+    {
+      "no": "T2",
+      "name": "스킬 카탈로그 읽기(fs.readFile, 한글 경로)",
+      "ok": true,
+      "msg": "# 스킬 카탈로그\n\n`Claude outputs/skill_catalog.py`가 만든 문서이다. 직접 고치지 않는다."
+    },
+    {
+      "no": "T3",
+      "name": "SKILL.md 탐색(하위 폴더 readdir 반복)",
+      "ok": true,
+      "msg": "11개: assembly-bill-monitor, automation-spec-builder, broadcast-review-ppt, codex-cross-review, codex-delegate, docs-to-md-merge, grill, hwpx-autofill-conversion, HWP_PDF변환, 심의의결서크롤링, 회의록크롤링"
+    },
+    {
+      "no": "T4",
+      "name": "바로가기 대상 경로 해석(PowerShell WScript.Shell)",
+      "ok": true,
+      "msg": "14개 해석, 예: 1 문서 - 한글 PDF 변환 폴더(SOURCE·OUTPUT) → J:\\AI 자료\\4 스킬, 프로젝트\\HWP_PDF변환"
+    },
+    {
+      "no": "T5",
+      "name": "Python 탐지(python --version)",
+      "ok": true,
+      "msg": "Python 3.12.1 (code 0)"
+    },
+    {
+      "no": "T6",
+      "name": "바로가기 실행 ①: shell.openPath(.lnk) — 폴더 창이 열리면 통과",
+      "ok": false,
+      "msg": "EPERM: openPath opens documents, not programs."
+    },
+    {
+      "no": "T7",
+      "name": "바로가기 실행 ②: cmd start \"\" .lnk — 폴더 창이 열리면 통과",
+      "ok": true,
+      "msg": "호출 성공(창이 열렸는지 눈으로 확인)"
+    },
+    {
+      "no": "T8",
+      "name": "위치 열기(shell.showItemInFolder)",
+      "ok": true,
+      "msg": "호출 성공(탐색기에서 파일이 선택돼 보이면 통과)"
+    },
+    {
+      "no": "T9",
+      "name": "스킬 호출 문구 복사(clipboard.writeText)",
+      "ok": false,
+      "msg": "Failed to execute 'writeText' on 'Clipboard': Document is not focused."
+    }
+  ]
+}

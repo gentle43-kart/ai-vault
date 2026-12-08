@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도구 현황판 S1 시험</title>
+<meta name="claude:search" content="데스크톱 앱으로 설치했을 때 로컬 폴더 읽기, 바로가기 실행, 폴더 열기, 클립보드 복사가 되는지 확인하는 시험 화면입니다. 버튼을 누르면 시험 항목별로 통과·실패가 표로 표시됩니다. 실행 가능성 점검표, 스모크 테스트 화면에 해당합니다.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 건조한 점검표. IDEA: 철도 시각표처럼 시험 번호가 왼쪽에 크게 걸린 판. PICTURE: 시험 결과 표 자체.
+   COLOUR: 흰 바탕·검정·신호 빨강(실패)·초록 대신 검정 굵은 체크(통과). TYPE: Archivo + Noto Sans KR. LAYOUT: 왼쪽 정렬 한 단. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#111,#ddd);--red:#e4002b;--soft:light-dark(#f2f2f2,#1b1b1b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px);max-width:1100px}
+h1{font:800 clamp(30px,5vw,44px)/1.05 "Archivo","Noto Sans KR",sans-serif;font-stretch:112%;margin:0 0 8px;border-top:6px solid var(--line);padding-top:14px}
+p.lead{color:var(--mute);margin:0 0 20px;max-width:70ch}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border:2px solid var(--line);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:400}
+td.no{font:800 28px/1 "Archivo",sans-serif;width:64px}
+td.st{width:84px;font-weight:700;white-space:nowrap}
+.ok{color:var(--ink)}.fail{color:var(--red)}.wait{color:var(--mute)}
+pre{background:var(--soft);padding:10px;margin:6px 0 0;font-size:13px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+#gate{padding:16px;border:2px solid var(--line);margin-bottom:20px}
+@media(max-width:600px){td.no{font-size:20px;width:40px}}
+</style>
+</head>
+<body>
+<div class="band">
+<h1>도구 현황판 · S1 실행 시험 (4판)</h1>
+<p class="lead">설치한 앱 안에서 로컬 파일 읽기와 프로그램 실행이 되는지 확인합니다. 실행 시험은 폴더를 여는 바로가기 1개만 사용하므로 파일을 바꾸지 않습니다. 결과는 설계 폴더에 <code>S1_결과.json</code>으로 저장됩니다.</p>
+<div id="gate">앱 기능을 확인하는 중입니다…</div>
+<div class="bar" id="bar" hidden>
+  <button id="run">전체 시험 실행</button>
+  <button class="ghost" id="copy">결과 복사</button>
+  <button class="ghost" id="t9">T9 단독: 클립보드 복사</button>
+  <button class="ghost" id="t10">T10: PowerShell로 복사</button>
+</div>
+<table><thead><tr><th>번호</th><th>시험 내용</th><th>결과</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<script type="module">
+{
+const ROOT = "J:/AI 자료/4 스킬, 프로젝트";
+const RUN = "J:/AI 작업/01 실행 모음";
+const LNK = RUN + "/1 문서 - 한글 PDF 변환 폴더(SOURCE·OUTPUT).lnk";
+const OUT = ROOT + "/도구현황판/설계/S1_결과.json";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const enc = s => { const u = new Uint8Array(s.length * 2); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); u[i*2] = c & 255; u[i*2+1] = c >> 8; } let b = ""; u.forEach(x => b += String.fromCharCode(x)); return btoa(b); };
+const ps = cmd => "powershell -NoProfile -NonInteractive -EncodedCommand " + enc("[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + cmd);
+
+let desktop = null;
+const results = [];
+const tests = [
+  ["T1", "실행 모음 폴더 목록 읽기(fs.readdir)", async () => {
+    const e = await desktop.fs.readdir(RUN); return e.length + "개: " + e.map(x => x.name).join(" | "); }],
+  ["T2", "스킬 카탈로그 읽기(fs.readFile, 한글 경로)", async () => {
+    const t = await desktop.fs.readFile(ROOT + "/_스킬_카탈로그.md", "utf8"); return t.split("\n").slice(0, 3).join("\n"); }],
+  ["T3", "SKILL.md 탐색(하위 폴더 readdir 반복)", async () => {
+    const found = [];
+    for (const d of await desktop.fs.readdir(ROOT)) {
+      if (!d.isDirectory || d.name.startsWith("_")) continue;
+      if (await desktop.fs.exists(ROOT + "/" + d.name + "/SKILL.md")) found.push(d.name);
+    }
+    return found.length + "개: " + found.join(", "); }],
+  ["T4", "바로가기 대상 경로 해석(PowerShell WScript.Shell)", async () => {
+    const r = await desktop.childProcess.exec(ps(`$s=New-Object -ComObject WScript.Shell; Get-ChildItem -LiteralPath '${RUN.replace(/\//g,"\\")}' -Filter *.lnk | ForEach-Object { $l=$s.CreateShortcut($_.FullName); [pscustomobject]@{n=$_.BaseName;t=$l.TargetPath;a=$l.Arguments} } | ConvertTo-Json -Compress`), { timeout: 20000 });
+    if (r.code !== 0) throw new Error("code " + r.code + " " + r.stderr);
+    const j = JSON.parse(r.stdout); return j.length + "개 해석, 예: " + j[0].n + " → " + j[0].t; }],
+  ["T5", "Python 탐지(python --version)", async () => {
+    const r = await desktop.childProcess.exec("python --version", { timeout: 10000 }); return (r.stdout + r.stderr).trim() + " (code " + r.code + ")"; }],
+  ["T6", "바로가기 실행 ①: shell.openPath(.lnk) — 폴더 창이 열리면 통과", async () => {
+    await desktop.shell.openPath(LNK); return "호출 성공(창이 열렸는지 눈으로 확인)"; }],
+  ["T7", "바로가기 실행 ②: cmd start \"\" .lnk — 폴더 창이 열리면 통과", async () => {
+    await new Promise(r => setTimeout(r, 1200));
+    const r = await desktop.childProcess.exec(`start "" "${LNK.replace(/\//g,"\\")}"`, { timeout: 10000 });
+    if (r.code !== 0) throw new Error("code " + r.code + " " + r.stderr); return "호출 성공(창이 열렸는지 눈으로 확인)"; }],
+  ["T8", "위치 열기(shell.showItemInFolder)", async () => {
+    await new Promise(r => setTimeout(r, 1200));
+    await desktop.shell.showItemInFolder(ROOT + "/_스킬_카탈로그.md"); return "호출 성공(탐색기에서 파일이 선택돼 보이면 통과)"; }],
+  ["T9", "스킬 호출 문구 복사(clipboard.writeText)", async () => {
+    await navigator.clipboard.writeText("심의의결서 크롤링해줘"); return "복사함: 심의의결서 크롤링해줘"; }],
+];
+
+const rows = document.getElementById("rows");
+const draw = () => { rows.innerHTML = tests.map(([no, name], i) => {
+  const r = results[i]; const cls = !r ? "wait" : r.ok ? "ok" : "fail";
+  return `<tr><td class="no">${no}</td><td>${esc(name)}${r ? `<pre>${esc(r.msg)}</pre>` : ""}</td><td class="st ${cls}">${!r ? "대기" : r.ok ? "✓ 통과" : "✕ 실패"}</td></tr>`; }).join(""); };
+draw();
+
+const runAll = async () => {
+  try { const p = await desktop.permissions.request(["full-access"]); results.length = 0; results.perm = p["full-access"]; }
+  catch (e) { results.perm = "error " + e.message; }
+  for (let i = 0; i < tests.length; i++) {
+    try { results[i] = { ok: true, msg: String(await tests[i][2]()) }; }
+    catch (e) { results[i] = { ok: false, msg: e.message || String(e) }; }
+    draw();
+  }
+  const out = { at: new Date().toString(), platform: await desktop.os.platform(), fullAccess: results.perm,
+    results: tests.map(([no, name], i) => ({ no, name, ...results[i] })) };
+  try { await desktop.fs.writeFile(OUT, JSON.stringify(out, null, 2), "utf8"); document.getElementById("gate").textContent = "시험을 마쳤습니다. 결과를 " + OUT + "에 저장했습니다. 폴더 창이 열렸는지(T6·T7·T8) Claude에게 알려 주세요."; }
+  catch (e) { document.getElementById("gate").textContent = "결과 파일 저장 실패: " + e.message + " — '결과 복사'로 붙여 넣어 주세요."; }
+  window._out = out;
+};
+
+const icon = () => { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#111"; g.fillRect(0, 0, 256, 256); g.fillStyle = "#fff";
+  for (let i = 0; i < 4; i++) g.fillRect(40, 48 + i * 44, 176 - (i % 2) * 48, 24);
+  g.fillStyle = "#e4002b"; g.fillRect(188, 180, 36, 36); return c.toDataURL("image/png"); };
+
+const gate = document.getElementById("gate");
+desktop = await claude.use("desktop");
+if (!desktop?.fs) {
+  const st = await desktop?.install.state();
+  if (st === "available" || st === "installed") {
+    const open = st === "installed" && desktop.install.open;
+    gate.innerHTML = `<p style="margin:0 0 10px">이 시험은 설치한 앱 창에서만 동작합니다.</p><button id="ins">${open ? "앱 열기" : "앱으로 설치"}</button>`;
+    document.getElementById("ins").onclick = () => desktop.install[open ? "open" : "request"]().then(s => gate.append(" → " + s), e => gate.append(" 오류: " + e.message));
+  } else gate.textContent = "이 시험은 Claude 데스크톱 앱에서 '앱으로 설치'한 창에서만 동작합니다. (설치 상태: " + st + ")";
+} else {
+  desktop.app.dock.setIcon(icon()).catch(() => {});
+  gate.textContent = "앱 창에서 실행 중입니다(" + await desktop.os.platform() + "). '전체 시험 실행'을 누르면 처음에 전체 접근 권한을 묻습니다.";
+  document.getElementById("bar").hidden = false;
+  document.getElementById("run").onclick = runAll;
+  const log9 = async (no, ok, msg) => { gate.textContent = no + (ok ? " 통과: " : " 실패: ") + msg; try { await desktop.fs.writeFile(ROOT + "/도구현황판/설계/S1_결과_" + no + ".json", JSON.stringify({ at: new Date().toString(), no, ok, msg }), "utf8"); } catch (e) { gate.append(" (저장 실패 " + e.message + ")"); } };
+  document.getElementById("t9").onclick = () => navigator.clipboard.writeText("심의의결서 크롤링해줘 (T9)").then(() => log9("T9", true, "복사함 — 메모장에 붙여 넣어 확인"), e => log9("T9", false, e.message));
+  document.getElementById("t10").onclick = async () => { try { const r = await desktop.childProcess.exec(ps("Set-Clipboard -Value '심의의결서 크롤링해줘 (T10)'"), { timeout: 10000 }); if (r.code !== 0) throw new Error("code " + r.code + " " + r.stderr); log9("T10", true, "복사함 — 메모장에 붙여 넣어 한글이 깨지는지 확인"); } catch (e) { log9("T10", false, e.message); } };
+  document.getElementById("copy").onclick = () => navigator.clipboard.writeText(JSON.stringify(window._out || results, null, 2)).catch(e => gate.textContent = e.message);
+}
+}
+</script>
+</body>
+</html>
