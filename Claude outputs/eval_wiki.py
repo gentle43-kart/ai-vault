@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-eval_wiki.py v1.0 (2026-12-09, Claude Opus 5.5)
+eval_wiki.py v1.1 (2026-12-09, Claude Opus 5.5)
+v1.1: 검색 평가를 로컬 MCP와 같은 전체 범위(AIVAULT_SCOPE=all)로 한다. v1.0은 mcp_server 기본값(remote)으로 불러
+      classification: internal 위키 페이지가 빠졌다(Q08·Q09 놓침의 원인). 환경변수를 이미 지정했으면 그 값을 따른다.
 목적: AGENTS_절차.md 6.10 평가 질문 세트. 위키·검색이 실제로 답을 찾게 하는지 잰다.
 입력: 질문 파일 J:\\MCP\\ai-vault-mcp\\data\\eval\\questions.yaml(자료창고 밖. 위키에 두면 색인되어 정답이 검색된다),
       검색 서버 폴더 J:\\MCP\\ai-vault-mcp(mcp_server.search를 읽기 전용으로 부른다).
@@ -53,6 +55,7 @@ def save(kind, data):
 def retrieval(qs):
     sys.path.insert(0, SERVER)
     sys.argv = sys.argv[:1]
+    os.environ.setdefault('AIVAULT_SCOPE', 'all')   # v1.1: 로컬 MCP와 같은 전체 범위
     import mcp_server   # 읽기 전용 검색 함수만 쓴다
     res = {}
     for q in qs:
