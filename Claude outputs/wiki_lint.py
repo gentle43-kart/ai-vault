@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-wiki_lint.py v1.8 (2026-11-27; v1.8: fm_missing(머리말 필수 9속성 누락)·fm_bad_value(domain·사례 3필드 허용값, 자리표시 날짜, 파일명 금지문자)·
+wiki_lint.py v1.9 (2026-12-09; v1.9: 출력 4개 추가, 종료 코드 조건은 그대로 — alias_conflicts(한 별칭을 두 페이지 이상이 쓰거나 별칭이 다른 페이지 이름과 같음),
+  summary_missing(본문 10,000자 이상인 조문·쟁점·사례·문서 페이지에 '## 현재 요지 (YYYY-MM-DD 기준)' 절이 없음, AGENTS_절차.md 5절),
+  summary_stale(요지 기준일이 없거나 머리말 updated보다 이전), absence_unscoped(범위를 밝히지 않은 전역 부재 주장 문장, 4.3절. 참고 목록).
+  앤트로픽 knowledge-wiki 예제 벤치마킹 후속;
+  v1.8 2026-11-27; v1.8: fm_missing(머리말 필수 9속성 누락)·fm_bad_value(domain·사례 3필드 허용값, 자리표시 날짜, 파일명 금지문자)·
   old_article_alias_links(본문 링크가 '구 제n조' 별칭으로만 연결됨) 출력 추가. 종료 코드 조건(EXIT_KEYS)은 그대로;
   v1.7 2026-11-13; v1.7:'추가 확인 필요' 절의 `- [→]` 항목(외부 확인 대기 목록으로 옮긴 것)을 external로 읽고 R['external_wait']로 따로 집계한다. 출력은 v1.6에 항목만 더했다;
   v1.6: 판정 정리 — ① log.md·0 wiki/log/ 조각에서 나온 끊긴 링크(옛 조 번호 등 과거 기록)는 broken_links_log(참고)로 따로 내고
@@ -235,6 +239,48 @@ for k in fm_targets:
         R['fm_bad_value'][k] = bad
 R['old_article_alias_links'] = {k: sorted(l for l in out.get(k, ()) if l not in names and l in alias_names and '구 제' in l)
                                 for k in content if any(l not in names and l in alias_names and '구 제' in l for l in out.get(k, ()))}
+# v1.9: 별칭 충돌(AGENTS_절차.md 3.1). 위의 alias_names는 뒤 페이지가 앞 페이지를 덮어쓰므로 여기서 따로 모은다
+_alias_owners = {}
+for k, v in pages.items():
+    al = v['fm'].get('aliases') if isinstance(v['fm'], dict) else None
+    for a in (al if isinstance(al, list) else [al] if al else []):
+        a = str(a).strip()
+        if a:
+            _alias_owners.setdefault(a, set()).add(k)
+R['alias_conflicts'] = {a: sorted(ks | ({names[a]} if a in names else set()))
+                        for a, ks in _alias_owners.items() if len(ks) > 1 or (a in names and names[a] not in ks)}
+# v1.9: 긴 페이지의 현재 요지(AGENTS_절차.md 5절). 기준: 머리말 뒤 본문 10,000자 이상인 조문·쟁점·사례·문서 페이지
+SUMMARY_MIN = 10000
+_sum_re = re.compile(r'^## 현재 요지(?: \((\d{4}-\d{2}-\d{2}) 기준\))?', re.M)
+R['summary_missing'], R['summary_stale'] = {}, {}
+for k in content:
+    fm, body = pages[k]['fm'], pages[k]['body']
+    if fm.get('type') == '분석':
+        continue
+    m_ = _sum_re.search(body)
+    if len(body) >= SUMMARY_MIN and not m_:
+        R['summary_missing'][k] = len(body)
+    if m_:
+        upd = str(fm.get('updated') or '')
+        if not m_.group(1) or (upd and m_.group(1) < upd):
+            R['summary_stale'][k] = dict(summary=m_.group(1), updated=upd)
+# v1.9: 범위를 밝히지 않은 전역 부재 주장(AGENTS_절차.md 4.3). 표 안 인용 문구 등은 거르지 못하므로 참고 목록이다
+_abs = re.compile(r'(?:없다|없음|없었다|없으며|없고|존재하지 않|찾지 못|찾을 수 없|확인되지 않)')
+_glob = re.compile(r'(?:어디에도|전혀|일체|한 건도|단 한 번도|어느 자료|모든 자료|존재하지 않)')
+_scope = re.compile(r'(?:자료창고|위키|해설집|사례집|통계|CSV|변환본|원본|규정집|회의록|의결서|이 문서|이 자료|문서에|검색|확인한 범위|조회|〔추론〕|"전혀|전혀 없는 것은 아니|존재하지 않는 (?:페이지|로컬|경로))')
+R['absence_unscoped'] = {}
+for k in content:
+    if 'lint 보고' in k:
+        continue
+    hits = []
+    for line in pages[k]['body'].split('\n'):
+        if line.startswith('>'):
+            continue
+        for s_ in re.split(r'(?<=[다음])\. |\|', line):
+            if _abs.search(s_) and _glob.search(s_) and not _scope.search(s_):
+                hits.append(s_.strip()[:120])
+    if hits:
+        R['absence_unscoped'][k] = hits
 R['counts'] = dict(pages=len(pages), content=len(content), cases=len(cases), articles=len(arts))
 EXIT_KEYS = ('broken_sources', 'broken_links', 'yaml_error', 'sources_bad')
 R['exit_reasons'] = [k for k in EXIT_KEYS if R[k]]
