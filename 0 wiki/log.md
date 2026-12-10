@@ -1411,3 +1411,13 @@ type: log
 - 독립 검증: 서브에이전트가 16개 항목 대조, 불일치 0. 지적 1건(팸플릿 "9월 10일자 개정"과 공식 발령일 9.16. 차이)은 문서 페이지 1절에 반영
 - lint: wiki_lint.py exit 0, 깨진 링크 없음. 제8조 summary_missing은 요지 신설로 해소
 - 남은 것: 제77호 기준 [[협찬고지규칙 제2조]]·[[협찬고지규칙 제7조]]·[[협찬고지규칙 제13조]] 갱신, [[협찬고지규칙 제14조]] 페이지 생성, 제77호 문서 페이지 생성 여부(로컬 원본 없음)
+
+## [2026-12-10] schema | SOURCE_REGISTRY v1.77: notion_notes(노션_md) 스냅숏 처리, 색인 제외 | Claude Opus 5.5
+- 등급: ②(기존 항목의 searchable·ingest 변경). 승인: 사용자가 "노션_md 스냅숏 표시 또는 색인 제외" 제안에 "모두 진행"(2026-12-10)
+- 변경: notion_notes에 searchable: false, ingest: search_only → none, notes에 스냅숏 사유 추가. version 1.76 → 1.77, updated 2026-12-10
+- 사유: 노션_md는 위키 반영용 1회 내보내기본이며 다시 내보내지 않는다(사용자 확인). Notion 원본을 직접 검색할 수 있고, 사본이 원본과 어긋난다(12-10에 고친 노션 「주류(술) 관련 심의사례(26.05.)」의 오류 4건이 사본에 남아 있음)
+- 영향: 위키 페이지 중 노션_md를 sources로 쓴 페이지 없음(grep, log 파일만 일치). 다음 색인부터 검색 결과에서 빠짐
+- 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.76_20261210.yaml
+- 검증: vault_check.py --skip-verify, registry 위반 0
+- 관련(자료창고 밖): 통합 지침 v8(8-1절, 심의사례는 위키·노션 동시 검색, Claude 조사 정리는 위키에 둠). 전역 CLAUDE.md와 노션 '클로드 통합 지침' 반영, 파일 Claude outputs/사용자지침_v8.md
+- 커밋 대상 파일: SOURCE_REGISTRY.yaml, Claude outputs/schema_backup/SOURCE_REGISTRY_v1.76_20261210.yaml, Claude outputs/사용자지침_v8.md, 0 wiki/log.md(이 항목)

@@ -3,8 +3,8 @@
 # 읽는 주체: Claude(ingest·lint), 검색 색인기(search.db), MCP 서버(로컬·원격), ChatGPT
 # 수정 절차는 AGENTS.md 2.1절을 따른다(①직접 반영 ②승인 후 Claude 반영 ③개별 승인). 다른 AI는 수정하지 않는다.
 
-version: "1.76"
-updated: 2026-12-03
+version: "1.77"
+updated: 2026-12-10
 root: "J:/AI 자료"
 
 # ── 필드 정의 ─────────────────────────────────────────────
@@ -647,13 +647,17 @@ sources:
     path: "1 documents_md/노션_md/"
     layer: normalized
     type: notes
-    ingest: search_only
+    searchable: false
+    ingest: none
     raw_source: ""
     classification: internal
     notes: >
       Notion에서 내보낸 업무 정리·분석 노트와 학회 발표 자료(원본은 Notion, 별도 원본 파일 없음).
       사용자가 정리한 2차 자료이므로 결론의 단독 근거로 쓰지 않고 검색·인용만 한다(사용자 확인 internal, 2026-09-23).
       Notion 첨부 원본(PDF 등)이 생기면 3 source_raw에 별도 폴더를 두고 raw_source에 적는다.
+      [스냅숏, 2026-12-10] 위키 반영용으로 한 번 내보낸 사본이며 다시 내보내지 않는다. Notion을 직접 검색할 수 있게 되어
+      searchable: false, ingest: none으로 바꿨다(사용자 승인 2026-12-10). 이 사본은 Notion 원본과 다를 수 있으므로(예: 12-10 고친
+      주류 심의사례 정리의 오류가 남아 있음) 인용하지 말고 Notion 원본을 확인한다.
 
   - id: review_md
     path: "1 documents_md/검토_md/"
