@@ -1421,3 +1421,10 @@ type: log
 - 검증: vault_check.py --skip-verify, registry 위반 0
 - 관련(자료창고 밖): 통합 지침 v8(8-1절, 심의사례는 위키·노션 동시 검색, Claude 조사 정리는 위키에 둠). 전역 CLAUDE.md와 노션 '클로드 통합 지침' 반영, 파일 Claude outputs/사용자지침_v8.md
 - 커밋 대상 파일: SOURCE_REGISTRY.yaml, Claude outputs/schema_backup/SOURCE_REGISTRY_v1.76_20261210.yaml, Claude outputs/사용자지침_v8.md, 0 wiki/log.md(이 항목)
+
+## [2026-12-10] setup | 통합 지침 v9 파일 추가(8-1절 노션 검색 방식·위키 페이지 생성 조건) | Claude Opus 5.5
+- 승인: 사용자가 v9 개정 문안에 "문안대로 반영"(2026-12-10)
+- 변경(8-1절): ① 노션 검색은 발췌 길이 0으로 제목·경로만 먼저 보고 본문 조회는 필요한 한 건만 한다(종전 「자료(개인)」 항목에만 있던 규칙을 일반화, 해당 문장은 삭제) ② Claude 조사 사례 정리라도 일회성 조사는 답변으로 끝내고, 보관 요청이나 반복 조회 주제만 위키 페이지로 만든다
+- 사유: 토큰 절약(사용자 결정 2026-12-10)
+- 영향: 자료창고 스키마·위키 페이지 변경 없음. 전역 CLAUDE.md의 '# 통합 개인 지침' 이하와 v9 파일 diff 일치
+- 커밋 대상 파일: Claude outputs/사용자지침_v9.md, 0 wiki/log.md(이 항목)
