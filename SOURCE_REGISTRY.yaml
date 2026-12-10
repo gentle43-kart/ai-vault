@@ -3,7 +3,7 @@
 # 읽는 주체: Claude(ingest·lint), 검색 색인기(search.db), MCP 서버(로컬·원격), ChatGPT
 # 수정 절차는 AGENTS.md 2.1절을 따른다(①직접 반영 ②승인 후 Claude 반영 ③개별 승인). 다른 AI는 수정하지 않는다.
 
-version: "1.78"
+version: "1.79"
 updated: 2026-12-10
 root: "J:/AI 자료"
 
@@ -87,6 +87,34 @@ sources:
     ingest: wiki
     classification: internal
     notes: "사례 페이지의 judicial_status: pending 판단 근거로 사용"
+
+  - id: guide_ai_ethics_2026
+    path: "1 documents_md/법령_md/방송_md/방미통위_방송 분야 AI 활용 윤리원칙(2026.12.9. 제정).md"
+    layer: normalized
+    type: guide
+    ingest: wiki
+    raw_source: "3 source_raw/법령 등_raw/방송_raw/기타 지침, 가이드 등/방미통위_방송 분야 AI 활용 윤리원칙(2026.12.9. 제정).pdf"
+    classification: public
+    classification_confirmed: true
+    remote_allowed: true
+    notes: >
+      방송미디어통신위원회 「방송 분야 인공지능(AI) 활용 윤리원칙」(2026.12.9. 제56차 전체회의 제정, 서문과 4장 15개 조, PDF 8쪽).
+      원본 PDF에는 제정 주체·날짜가 없고, 제정 사실은 사용자 제공 정보와 언론 보도로 확인했다. 2026-12-10 pdftotext -layout 쪽 단위 변환(쪽 주석).
+      제14조 표시 예시의 테두리 상자는 변환본에서 사라진다. 사용자 기본값(public)에 따름.
+
+  - id: guide_suicide_checklist_2026
+    path: "1 documents_md/법령_md/방송_md/신문윤리위_자살보도 체크리스트(2026.12.8. 확정).md"
+    layer: normalized
+    type: guide
+    ingest: wiki
+    raw_source: "3 source_raw/법령 등_raw/방송_raw/기타 지침, 가이드 등/신문윤리위_자살보도 체크리스트(2026.12.8. 확정)_1.png"
+    classification: public
+    classification_confirmed: true
+    remote_allowed: true
+    notes: >
+      한국신문윤리위원회 「자살보도 체크리스트」(2026.12.8. 확정, 12.9. 발표, 5대 원칙 13개 항목과 대체 표현표). 원본은 이미지 2장(_1.png, _2.png)이며
+      변환본은 Claude가 이미지를 판독해 전사했다(도구 OCR 아님). 언론단체 준칙은 지침_md(search_only)에 두는 것이 원칙이나(2026-10-01 결정),
+      이 파일은 사용자가 위키 문서 페이지 반영을 승인해(2026-12-10) 파일 단위 항목으로 ingest: wiki로 둔다. 사용자 기본값(public)에 따름.
 
   - id: law_budget
     path: "1 documents_md/법령_md/예산_md/"
