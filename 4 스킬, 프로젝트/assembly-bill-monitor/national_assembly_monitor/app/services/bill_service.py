@@ -23,7 +23,12 @@ def normalize_list_row(row: dict) -> dict:
         "proposer_kind": _clean(row.get("PROPOSER_KIND")),
         "propose_date": _clean(row.get("PROPOSE_DT")),
         "committee": _clean(row.get("CURR_COMMITTEE")),
-        "proc_result": _clean(row.get("PROC_RESULT_CD")),
+        "proc_result": _clean(row.get("PROC_RESULT_CD")),       # 본회의 등 최종 처리결과
+        "proc_date": _clean(row.get("PROC_DT")),
+        "cmt_proc_result": _clean(row.get("CMT_PROC_RESULT_CD")),  # 소관위원회 처리결과
+        "cmt_proc_date": _clean(row.get("CMT_PROC_DT")),
+        "law_proc_result": _clean(row.get("LAW_PROC_RESULT_CD")),  # 법제사법위원회 처리결과
+        "law_proc_date": _clean(row.get("LAW_PROC_DT")),
         "source_url": _clean(row.get("LINK_URL")),
         "list_data": json.dumps(row, ensure_ascii=False, sort_keys=True),
     }
@@ -49,11 +54,32 @@ def merge_bills(items: list[tuple[str, dict]]) -> dict[str, dict]:
 
 
 HASH_FIELDS = ("bill_name", "proposer", "propose_date", "committee", "proc_result", "source_url")
+# 2026-12-11 추가: 단계별 처리결과. 값이 하나라도 있을 때만 해시에 넣어,
+# 단계 결과가 없는 기존 의안의 해시는 바뀌지 않게 한다(불필요한 '변경' 표시 방지).
+STAGE_FIELDS = ("proc_date", "cmt_proc_result", "cmt_proc_date", "law_proc_result", "law_proc_date")
 
 
 def make_source_hash(bill: dict, summary_text: str | None) -> str:
-    text = "\n".join([*(bill.get(f) or "" for f in HASH_FIELDS), summary_text or ""])
+    parts = [*(bill.get(f) or "" for f in HASH_FIELDS)]
+    if any(bill.get(f) for f in STAGE_FIELDS):
+        parts += [bill.get(f) or "" for f in STAGE_FIELDS]
+    text = "\n".join([*parts, summary_text or ""])
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def status_label(bill: dict) -> str:
+    """처리상태 표시 문구. 국회가 준 결과 문구는 그대로 쓰고, 단계와 날짜만 붙인다.
+    최종 처리결과(PROC_RESULT_CD) → 법사위 → 소관위 순으로 가장 진행된 단계를 보인다."""
+    def with_date(text: str, d: str | None) -> str:
+        return f"{text}({d})" if d else text
+
+    if bill.get("proc_result"):
+        return with_date(bill["proc_result"], bill.get("proc_date"))
+    if bill.get("law_proc_result"):
+        return with_date(f"법사위 {bill['law_proc_result']}", bill.get("law_proc_date"))
+    if bill.get("cmt_proc_result"):
+        return with_date(f"소관위 {bill['cmt_proc_result']}", bill.get("cmt_proc_date"))
+    return "계류(처리 전)"
 
 
 def make_content_hash(summary_text: str | None) -> str | None:

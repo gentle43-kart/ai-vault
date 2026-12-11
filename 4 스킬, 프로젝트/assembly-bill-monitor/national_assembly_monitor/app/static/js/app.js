@@ -39,7 +39,7 @@ function renderCard(b) {
   node.querySelector(".no").textContent = b.bill_number;
   node.querySelector(".proposer").textContent = b.proposer || "-";
   node.querySelector(".date").textContent = b.propose_date || "-";
-  node.querySelector(".status").textContent = b.proc_result || "계류(처리 전)";
+  node.querySelector(".status").textContent = b.status_label || "계류(처리 전)";
   node.querySelector(".committee").textContent = b.committee || "미정";
 
   const pre = node.querySelector(".text");

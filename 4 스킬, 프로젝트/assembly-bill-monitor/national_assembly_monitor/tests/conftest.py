@@ -20,7 +20,8 @@ def settings(tmp_path):
     return s
 
 
-def list_row(no, name, result="", committee="과학기술정보방송통신위원회", date="2026-11-20"):
-    return {"BILL_NO": no, "BILL_ID": f"PRC_{no}", "BILL_NAME": name, "PROPOSER": "홍길동의원 등 10인",
+def list_row(no, name, result="", committee="과학기술정보방송통신위원회", date="2026-11-20", **extra):
+    """extra: CMT_PROC_RESULT_CD·CMT_PROC_DT·LAW_PROC_RESULT_CD 등 단계별 처리 필드."""
+    return {**extra, "BILL_NO": no, "BILL_ID": f"PRC_{no}", "BILL_NAME": name, "PROPOSER": "홍길동의원 등 10인",
             "PROPOSER_KIND": "의원", "PROPOSE_DT": date, "CURR_COMMITTEE": committee,
             "PROC_RESULT_CD": result, "LINK_URL": f"https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_{no}"}

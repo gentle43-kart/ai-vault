@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
+from app.services.bill_service import status_label
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bills (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17,7 +19,7 @@ CREATE TABLE IF NOT EXISTS bills (
     proposer_kind TEXT,                    -- 의원/위원장/정부
     propose_date TEXT,
     committee TEXT,                        -- 소관위원회(CURR_COMMITTEE)
-    proc_result TEXT,                      -- 처리결과(PROC_RESULT_CD). 비어 있으면 처리 전
+    proc_result TEXT,                      -- 최종 처리결과(PROC_RESULT_CD). 단계별 결과는 init_db에서 추가한 열
     source_url TEXT,                       -- API가 준 공식 링크(LINK_URL)
     list_data TEXT,                        -- 목록 API 원본 행(JSON)
     source_hash TEXT,
@@ -74,6 +76,12 @@ CREATE INDEX IF NOT EXISTS idx_bill_keywords_keyword ON bill_keywords(keyword);
 
 STALE_SYNC_MINUTES = 60
 
+# 처리 단계별 결과 열(PROC_DT, CMT_PROC_RESULT_CD, CMT_PROC_DT, LAW_PROC_RESULT_CD, LAW_PROC_DT)
+STAGE_COLUMNS = ("proc_date", "cmt_proc_result", "cmt_proc_date", "law_proc_result", "law_proc_date")
+# 어느 단계에도 처리결과가 없음 = 계류(처리 전)
+_PENDING_SQL = ("COALESCE(b.proc_result, '') = '' AND COALESCE(b.cmt_proc_result, '') = ''"
+                " AND COALESCE(b.law_proc_result, '') = ''")
+
 
 def now_iso() -> str:
     return datetime.now().replace(microsecond=0).isoformat()
@@ -94,6 +102,11 @@ def init_db(conn: sqlite3.Connection) -> None:
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(sync_logs)")}
     if "scope" not in cols:
         conn.execute("ALTER TABLE sync_logs ADD COLUMN scope TEXT")
+    # 2026-12-11 추가 열: 단계별 처리결과(최종 결과가 나오기 전 소관위·법사위 결과)
+    bill_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bills)")}
+    for c in STAGE_COLUMNS:
+        if c not in bill_cols:
+            conn.execute(f"ALTER TABLE bills ADD COLUMN {c} TEXT")
     conn.commit()
 
 
@@ -107,7 +120,7 @@ def upsert_bill(conn: sqlite3.Connection, bill: dict[str, Any], source_hash: str
     ts = now_iso()
     cur = get_bill_row(conn, bill["bill_no"])
     cols = ["bill_id", "bill_name", "proposer", "proposer_kind", "propose_date",
-            "committee", "proc_result", "source_url", "list_data"]
+            "committee", "proc_result", "source_url", "list_data", *STAGE_COLUMNS]
     values = [bill.get(c) for c in cols]
     if cur is None:
         conn.execute(
@@ -167,6 +180,8 @@ def _bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, new_days: int, with_t
         "propose_date": row["propose_date"],
         "committee": row["committee"] or None,
         "proc_result": row["proc_result"] or None,
+        **{c: row[c] or None for c in STAGE_COLUMNS},
+        "status_label": status_label(dict(row)),
         "keywords": kws,
         "source_url": row["source_url"],
         "is_new": is_new,
@@ -191,9 +206,9 @@ def list_bills(conn: sqlite3.Connection, *, keywords: list[str], keyword: str | 
         where.append("b.bill_no IN (SELECT bill_no FROM bill_keywords WHERE keyword = ?)")
         args.append(keyword)
     if status == "pending":
-        where.append("COALESCE(b.proc_result, '') = ''")
-    elif status == "processed":
-        where.append("COALESCE(b.proc_result, '') <> ''")
+        where.append(_PENDING_SQL)
+    elif status == "processed":  # 어느 단계든 처리결과가 있음
+        where.append(f"NOT ({_PENDING_SQL})")
     if q:
         where.append("b.bill_name LIKE ?")
         args.append(f"%{q}%")

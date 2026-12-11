@@ -23,7 +23,7 @@ from app.services import sync_service
 
 
 def _status_label(b: dict) -> str:
-    return b.get("proc_result") or "계류(처리 전)"
+    return b.get("status_label") or "계류(처리 전)"
 
 
 def _fmt_bill_line(b: dict) -> str:

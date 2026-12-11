@@ -81,6 +81,41 @@ def test_status_change_updates(settings, fake):
     assert db.get_bill(_conn(settings), "2223020")["proc_result"] == "원안가결"
 
 
+def test_committee_stage_result_updates_status(settings, fake):
+    """2026-12-09 발견: 소관위 '대안반영폐기'가 PROC_RESULT_CD 없이 와서 '계류'로 남던 문제."""
+    sync_service.run_sync(settings)
+    fake.rows["방송"][0] = list_row("2223020", "방송법 일부개정법률안",
+                                  CMT_PROC_RESULT_CD="대안반영폐기", CMT_PROC_DT="2026-12-02")
+    r = sync_service.run_sync(settings)
+    assert r["updated"] == 1 and r["updated_bills"][0]["bill_number"] == "2223020"
+    conn = _conn(settings)
+    b = db.get_bill(conn, "2223020")
+    assert b["proc_result"] is None and b["cmt_proc_result"] == "대안반영폐기"
+    assert b["status_label"] == "소관위 대안반영폐기(2026-12-02)"
+    pending = db.list_bills(conn, keywords=settings.keywords, status="pending")
+    processed = db.list_bills(conn, keywords=settings.keywords, status="processed")
+    assert "2223020" not in [x["bill_number"] for x in pending["items"]]
+    assert [x["bill_number"] for x in processed["items"]] == ["2223020"]
+
+
+def test_status_label_priority():
+    from app.services.bill_service import status_label
+    assert status_label({}) == "계류(처리 전)"
+    assert status_label({"cmt_proc_result": "대안가결", "cmt_proc_date": "2026-12-02",
+                         "law_proc_result": "원안가결", "law_proc_date": "2026-12-08"}) == "법사위 원안가결(2026-12-08)"
+    assert status_label({"proc_result": "대안반영폐기", "cmt_proc_result": "대안반영폐기"}) == "대안반영폐기"
+
+
+def test_no_stage_fields_keeps_old_hash():
+    """단계 결과가 없는 의안은 해시가 예전과 같아야 다음 조사에서 '변경'으로 잡히지 않는다."""
+    import hashlib
+    from app.services.bill_service import HASH_FIELDS, make_source_hash
+    bill = {"bill_name": "방송법 일부개정법률안", "proposer": "홍길동의원 등 10인", "propose_date": "2026-11-20"}
+    old = hashlib.sha256("\n".join([*(bill.get(f) or "" for f in HASH_FIELDS), "원문"]).encode()).hexdigest()
+    assert make_source_hash(bill, "원문") == old
+    assert make_source_hash({**bill, "cmt_proc_result": "대안반영폐기"}, "원문") != old
+
+
 def test_summary_failure_does_not_stop_sync_and_retries(settings, fake):
     fake.fail_summary.add("PRC_2223020")
     r = sync_service.run_sync(settings)

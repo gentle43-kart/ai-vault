@@ -29,14 +29,16 @@ F5(새로고침)는 DB만 읽는다. 국회 서버 조회는 [최신 조사] / `
 
 | 데이터 | 출처 | 필드 |
 |---|---|---|
-| 의안 목록·의안명 검색 | Open API `TVBPMBILL11` (`AGE`, `BILL_NAME` 부분일치) | BILL_NO, BILL_ID, BILL_NAME, PROPOSER, PROPOSER_KIND, PROPOSE_DT, CURR_COMMITTEE, PROC_RESULT_CD, LINK_URL |
+| 의안 목록·의안명 검색 | Open API `TVBPMBILL11` (`AGE`, `BILL_NAME` 부분일치) | BILL_NO, BILL_ID, BILL_NAME, PROPOSER, PROPOSER_KIND, PROPOSE_DT, CURR_COMMITTEE, PROC_RESULT_CD, PROC_DT, CMT_PROC_RESULT_CD, CMT_PROC_DT, LAW_PROC_RESULT_CD, LAW_PROC_DT, LINK_URL |
 | 제안이유 및 주요내용 | 의안정보시스템 상세 화면이 쓰는 요청 `likms.assembly.go.kr/bill/bi/bill/detail/billInfo.do` | `<pre id="prntSummary">` 원문 |
 
 - Open API(BILLRCP·BILLINFODETAIL·BILLINFOPPSR·BILLJUDGE·ALLBILL·TVBPMBILL11) 어디에도 제안이유·주요내용 필드가 없어 의안정보시스템에서 받는다.
   공개 API가 아니라 사이트 내부 요청이므로, 사이트가 개편되면 이 부분만 실패한다(의안 기본정보는 계속 저장되고, 원문은 "가져오지 못함"으로 표시·다음 조사 때 재시도).
 - 국회 API는 User-Agent 헤더가 없으면 400을 돌려준다(코드에서 처리).
 - 원문은 '제안이유'와 '주요내용'이 한 덩어리로 오며, 의안마다 구분 형식이 달라 나누지 않고 한 칸(`summary_text`)에 그대로 저장한다.
-- '처리상태'는 PROC_RESULT_CD 값이다. 비어 있으면 화면에 '계류(처리 전)'로 표시한다.
+- '처리상태'는 단계별 처리결과 중 가장 진행된 것을 보인다: 최종 결과(PROC_RESULT_CD) → 법사위(LAW_PROC_RESULT_CD) → 소관위(CMT_PROC_RESULT_CD). 결과 문구는 국회 값을 그대로 쓰고 단계명·날짜만 붙인다(예: `소관위 대안반영폐기(2026-12-02)`). 모두 비어 있으면 '계류(처리 전)'.
+  - PROC_RESULT_CD는 최종 결과라 위원회 단계에서는 비어 있다. 대안반영폐기 의안도 대안이 본회의를 통과한 뒤에야 채워진다(2026-12-11 확인).
+  - 목록 필터 `pending`은 어느 단계에도 결과가 없는 의안, `processed`는 위원회 단계 결과가 있는 의안까지 포함한다.
 - 인증키가 없거나 `ASSEMBLY_SAMPLE_MODE=1`이면 샘플 모드(키워드당 최대 5건)로 동작한다.
 
 ## 조사 방식
