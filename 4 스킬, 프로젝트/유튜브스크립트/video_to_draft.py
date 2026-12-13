@@ -12,6 +12,10 @@ v2 변경(2026-11-22): 긴 영상(1시간 등)용으로 두 가지를 추가했�
     --start/--end   영상의 일부 구간만 처리(프레임 추출은 해당 위치로 건너뛰어 읽고, Whisper도 그 구간만 인식)
     --transcript    클로바노트 등 외부 전사본(txt·srt)을 읽어 Whisper를 건너뜀
 
+v3 변경(2026-12-13): 기본 전사 엔진을 Whisper medium에서 Cohere Transcribe 2 2B로 바꿨다(사용자 결정 2026-12-13).
+    Cohere는 '80 녹음 전사'의 .venv와 전사 모듈을 cohere_clip.py로 빌려 쓴다. 남은 램이 8GB보다 적으면 Nano로 바뀐다.
+    Whisper는 -m medium·-m large-v3로 계속 쓸 수 있다. Cohere의 시각은 약 10초 조각 단위라 Whisper보다 거칠다.
+
 사용법 (이 파일이 있는 폴더에서):
     py -3.12 video_to_draft.py "영상경로.mp4"
     py -3.12 video_to_draft.py "영상경로.mp4" --interval 3 --scene-threshold 20
@@ -182,6 +186,35 @@ def transcribe_range(path: str, model_size: str, language, start: float, end):
     return out, f"Whisper {model_size} 구간 음성 인식 (언어 {info.language}, 확률 {info.language_probability:.2f})"
 
 
+REC_PY = Path(r"J:\AI 작업\80 녹음 전사\.venv\Scripts\python.exe")  # Cohere 실행 환경(80 녹음 전사)
+COHERE_MODELS = ("cohere-2b", "cohere-nano")
+
+
+def transcribe_cohere(path: Path, model: str, start: float, end, work: Path):
+    """Cohere Transcribe 2로 구간을 전사한다(cohere_clip.py를 80 녹음 전사의 .venv로 실행). 반환: (segments, 설명).
+    2B는 남은 램이 8GB보다 적으면 Nano로 자동 전환된다. 시각은 약 10초 조각 단위다."""
+    import json
+    import subprocess
+    if not REC_PY.is_file():
+        sys.exit(f"Cohere 실행 환경이 없습니다: {REC_PY}\n  Whisper로 하려면 -m medium 또는 -m large-v3를 붙이세요.")
+    out = work / "_cohere.json"
+    cmd = [str(REC_PY), "-B", str(SCRIPT_DIR / "cohere_clip.py"), str(path), "--out", str(out),
+           "--model", model, "--start", str(start)]
+    if end:
+        cmd += ["--end", str(end)]
+    print(f"[Cohere:{model}] 음성 인식 중... (2B는 영상 길이의 약 0.5배, Nano는 약 0.15배 걸림)")
+    r = subprocess.run(cmd)
+    if r.returncode != 0 or not out.is_file():
+        sys.exit("Cohere 전사에 실패했습니다. 위 메시지를 확인하고, 급하면 -m medium(Whisper)으로 다시 실행하세요.")
+    data = json.loads(out.read_text(encoding="utf-8"))
+    out.unlink()
+    segs = [tuple(s) for s in data["segments"]]
+    desc = f"Cohere Transcribe 2 {data['used']} 음성 인식(약 {data['piece']:.0f}초 조각, 시각은 조각 시작 기준)"
+    if data.get("fallback"):
+        desc += f". {data['fallback']}"
+    return segs, desc
+
+
 def extract_frames(src: Path, frames_dir: Path, interval: float, threshold: float,
                    min_gap: float, max_frames: int, width: int, start: float = 0.0, end=None):
     """장면 전환 + 최대 간격 기준으로 프레임 저장. start·end(초)를 주면 그 구간만 읽는다. 반환: (frames, info)."""
@@ -289,7 +322,9 @@ def main():
 
     p = argparse.ArgumentParser(description="영상에서 프레임 캡처 + 전사 타임라인 생성")
     p.add_argument("source", help="로컬 영상 파일 경로(mp4·wmv 등)")
-    p.add_argument("-m", "--model", default="medium", help="Whisper 모델(기본 medium)")
+    p.add_argument("-m", "--model", default="cohere-2b",
+                   help="전사 모델. cohere-2b(기본, 램 부족 시 Nano 자동 전환)·cohere-nano, "
+                        "또는 Whisper 모델(medium·large-v3 등)")
     p.add_argument("-l", "--language", default="ko", help="언어 코드(기본 ko)")
     p.add_argument("--interval", type=float, default=4.0, help="장면 전환이 없어도 프레임을 저장하는 최대 간격(초, 기본 4)")
     p.add_argument("--scene-threshold", type=float, default=30.0,
@@ -355,7 +390,10 @@ def main():
         meta["external"] = True
         print(f"  {meta['method']}")
     else:
-        if ranged:
+        save_stem = src.stem + tag
+        if args.model in COHERE_MODELS:
+            segments, meta["method"] = transcribe_cohere(src, args.model, t_start, t_end, out_dir)
+        elif ranged:
             segments, meta["method"] = transcribe_range(str(src), args.model, args.language, t_start, t_end)
             save_stem = src.stem + tag
         else:
