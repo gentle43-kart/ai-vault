@@ -417,7 +417,7 @@ def main():
         elapsed = time.time() - t0
         answer, usage, cmds, errors = read_events(stdout)
         record = {
-            "도구": "astra_check.py v1", "실행 일시": stamp, "원본": str(src.resolve()),
+            "도구": "astra_check.py v1.1", "실행 일시": stamp, "원본": str(src.resolve()),
             "승인": args.approval, "모델": MODEL, "codex 버전": ver,
             "옵션": cmd[1:-4] + ["-C", "<임시 폴더>", "--json", "-"],
             "구간": [{"파일": n, "원본 시작": a, "원본 끝": b, "길이": round(b - a, 3), "첫 프레임": round(f, 3),
@@ -427,7 +427,7 @@ def main():
         }
         (out_dir / "기록.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         if answer.strip():
-            head = (f"<!-- astra_check.py v1, {stamp}, {MODEL}, 구간 {len(segs)}개 {total:.1f}초. 승인: {args.approval} -->\n"
+            head = (f"<!-- astra_check.py v1.1, {stamp}, {MODEL}, 구간 {len(segs)}개 {total:.1f}초. 승인: {args.approval} -->\n"
                     "> **단서(Astra 확인 결과).** 안건에 쓸 사실은 원본에서 다시 확인한다. "
                     "발언 인용·한두 프레임짜리 표시의 부재 단정·위반 판단에는 그대로 쓰지 않는다.\n\n")
             (out_dir / "응답.md").write_text(head + answer, encoding="utf-8")
