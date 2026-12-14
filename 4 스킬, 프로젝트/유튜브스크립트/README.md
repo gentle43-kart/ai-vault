@@ -48,6 +48,7 @@ Claude의 작업 공간에서는 YouTube 접속이 차단되어 있으므로, �
 - 실행: 위 명령에 `--run --approval "날짜 + 승인 범위"`(터미널에서 직접 돌리면 y/N도 묻습니다)
 - 구간 후보 제안: `py -3.12 astra_check.py --suggest "output\영상\changes.md"`
 - 옵션: `--desc`(요청문 첫 줄의 영상 설명, 기본 '실제 방송 프로그램 녹화'), `--focus`(추가 확인 항목), `--timeout`(기본 1800초)
+- 실행 파일(v1.1): Codex 앱 설치 폴더(`C:\Program Files\WindowsApps\OpenAI.Codex_*\app\resources`)와 `%LOCALAPPDATA%\OpenAI\Codex\bin`의 codex.exe 가운데 판이 가장 높은 것을 씁니다. 옛 bin 폴더의 0.166.0-alpha는 서버가 6.3을 주지 않았습니다(2026-12-14). 모델 제공 여부는 그 실행 파일의 `codex debug models`(요청문 없이 목록만 받음)로 확인합니다.
 - 동작: ChatGPT 로그인과 기능 차단(memories·plugins·apps·browser_use·computer_use·remote_plugin, 웹 검색)을 확인한 뒤, 구간 파일(C1.mp4…)만 있는 임시 폴더에서 `codex exec -m gpt-6.3-astra -s read-only --ephemeral`로 실행하고 임시 폴더를 지웁니다. 요청문에 원본 시각 오프셋을 자동으로 넣고, 선정 이유는 넣지 않습니다.
 - 결과: `output\astra\<영상>_<시각>\`의 `요청문.txt`, `응답.md`(머리에 '단서' 표시), `기록.json`(구간·승인 문구·옵션·소요 시간·토큰·실행 명령)
 - 사용 기록: `astra_사용기록.md`에 안건마다 한 줄을 붙입니다.

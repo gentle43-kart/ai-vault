@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """
-쟁점 구간만 Astra(gpt-6.3-astra)로 확인하는 도구  v1 (2026-12-14)
+쟁점 구간만 Astra(gpt-6.3-astra)로 확인하는 도구  v1.1 (2026-12-14)
+
+v1.1: codex.exe를 앱 설치 폴더(WindowsApps)까지 찾아 판이 가장 높은 것을 쓰고, 모델 제공 여부를
+      캐시 파일 대신 그 실행 파일의 'debug models'(요청문 없이 목록만 받음)로 확인한다.
+      옛 bin 폴더의 0.166.0-alpha는 목록에 6.3이 없어 서버가 거부했다(2026-12-14 15:32·15:40).
 
 목적:
     방송내용 초안 작업에서 로컬 video_to_draft.py로 전체 재료를 만든 뒤, 쟁점 구간(가림 방식, 겹친 발언,
@@ -33,7 +37,8 @@
     응답.md      Astra 답변(머리에 '단서' 표시)
     기록.json    구간·승인 문구·모델·옵션·소요 시간·토큰 사용량·실행한 명령 목록
 
-의존성: av(PyAV), numpy. Codex 데스크톱 앱의 codex.exe(%LOCALAPPDATA%\\OpenAI\\Codex\\bin).
+의존성: av(PyAV), numpy. Codex 데스크톱 앱의 codex.exe(C:\\Program Files\\WindowsApps\\OpenAI.Codex_*\\app\\resources,
+        %LOCALAPPDATA%\\OpenAI\\Codex\\bin 가운데 판이 가장 높은 것).
 """
 import argparse
 import datetime as dt
@@ -191,12 +196,33 @@ def cut_clips(src: Path, segs, work: Path):
     return out
 
 
+def codex_version(exe: Path):
+    """'codex-cli 0.177.4' → (0, 177, 4). 실행에 실패하면 None."""
+    try:
+        r = subprocess.run([str(exe), "--version"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=30)
+    except Exception:
+        return None
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", r.stdout)
+    return tuple(int(x) for x in m.groups()) if r.returncode == 0 and m else None
+
+
 def find_codex() -> Path:
-    base = Path(os.environ.get("LOCALAPPDATA", "")) / "OpenAI" / "Codex" / "bin"
-    found = sorted(base.glob("*/codex.exe"), key=lambda p: p.stat().st_mtime, reverse=True) if base.is_dir() else []
-    if not found:
-        raise SystemExit("Codex 앱의 codex.exe를 찾지 못했습니다(%LOCALAPPDATA%\\OpenAI\\Codex\\bin).")
-    return found[0]
+    # 앱은 업데이트되며 WindowsApps 쪽 실행 파일을 쓰고, %LOCALAPPDATA% bin에는 옛 판이 남는다(2026-12-14 확인).
+    # 서버는 클라이언트 판에 따라 모델 제공을 달리하므로 판이 가장 높은 실행 파일을 쓴다.
+    pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "WindowsApps"
+    bases = [(pf, "OpenAI.Codex_*/app/resources/codex.exe"),
+             (Path(os.environ.get("LOCALAPPDATA", "")) / "OpenAI" / "Codex" / "bin", "*/codex.exe")]
+    found = []
+    for base, pat in bases:
+        try:
+            found += list(base.glob(pat)) if base.is_dir() else []
+        except OSError:
+            pass
+    ranked = sorted(((v, p) for p in found if (v := codex_version(p))), reverse=True)
+    if not ranked:
+        raise SystemExit("Codex 앱의 codex.exe를 찾지 못했습니다(WindowsApps\\OpenAI.Codex_*, %LOCALAPPDATA%\\OpenAI\\Codex\\bin).")
+    return ranked[0][1]
 
 
 def check_codex(codex: Path):
@@ -219,14 +245,15 @@ def check_codex(codex: Path):
     bad = [f for f in DISABLE if state.get(f) is not False]
     if code != 0 or bad:
         raise SystemExit("꺼지지 않은 기능이 있어 중단합니다: " + (", ".join(bad) or "기능 목록 조회 실패"))
-    # 계정에서 쓸 수 있는 모델 목록(Codex가 저장한 캐시)에 MODEL이 없으면 요청문도 보내지 않는다.
-    # 2026-12-14 15:32 실행에서 서버가 'ChatGPT 계정 Codex에서 지원되지 않음'으로 거부했고, 그때 캐시에도 없었다.
-    cache = Path.home() / ".codex" / "models_cache.json"
+    # 이 실행 파일이 서버에서 받은 모델 목록에 MODEL이 없으면 요청문도 보내지 않는다.
+    # 'debug models'는 요청문 없이 목록만 받는다. 캐시 파일은 앱과 CLI가 번갈아 써서 판정이 틀렸다(2026-12-14 15:40).
+    r = subprocess.run([str(codex), "debug", "models"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=60)
     try:
-        slugs = [m.get("slug") or m.get("id") for m in json.loads(cache.read_text(encoding="utf-8"))["models"]]
+        slugs = [m.get("slug") or m.get("id") for m in json.loads(r.stdout)["models"]]
     except Exception:
-        slugs = None
-    if slugs is not None and MODEL not in slugs:
+        raise SystemExit("모델 목록을 받지 못해 중단합니다(전송 없음): " + (r.stderr.strip()[-300:] or "응답 해석 실패"))
+    if MODEL not in slugs:
         raise SystemExit(f"{MODEL}이(가) 이 계정의 Codex 모델 목록에 없어 중단합니다(전송 없음). "
                          f"목록: {', '.join(s for s in slugs if s)}. 다른 모델로 바꿀지는 사용자가 정합니다.")
     return ver.strip(), flags
