@@ -219,6 +219,16 @@ def check_codex(codex: Path):
     bad = [f for f in DISABLE if state.get(f) is not False]
     if code != 0 or bad:
         raise SystemExit("꺼지지 않은 기능이 있어 중단합니다: " + (", ".join(bad) or "기능 목록 조회 실패"))
+    # 계정에서 쓸 수 있는 모델 목록(Codex가 저장한 캐시)에 MODEL이 없으면 요청문도 보내지 않는다.
+    # 2026-12-14 15:32 실행에서 서버가 'ChatGPT 계정 Codex에서 지원되지 않음'으로 거부했고, 그때 캐시에도 없었다.
+    cache = Path.home() / ".codex" / "models_cache.json"
+    try:
+        slugs = [m.get("slug") or m.get("id") for m in json.loads(cache.read_text(encoding="utf-8"))["models"]]
+    except Exception:
+        slugs = None
+    if slugs is not None and MODEL not in slugs:
+        raise SystemExit(f"{MODEL}이(가) 이 계정의 Codex 모델 목록에 없어 중단합니다(전송 없음). "
+                         f"목록: {', '.join(s for s in slugs if s)}. 다른 모델로 바꿀지는 사용자가 정합니다.")
     return ver.strip(), flags
 
 
@@ -336,8 +346,12 @@ def main():
         if not args.approval or not args.approval.strip():
             sys.exit("--run에는 --approval \"사용자 승인 문구(날짜·범위)\"가 필요합니다. 전송하지 않았습니다.")
         if sys.stdin.isatty():
-            ans = input("위 구간을 OpenAI(Codex Astra)로 보냅니다. 진행할까요? (y/N) ")
-            if ans.strip().lower() != "y":
+            try:
+                ans = input("위 구간을 OpenAI(Codex Astra)로 보냅니다. 진행할까요? (y/N) ")
+            except EOFError:  # Windows 백그라운드 실행은 입력이 없어도 isatty가 참일 수 있다(2026-12-14 확인)
+                ans = None
+                print("\n입력을 받을 수 없는 실행 환경이라 --approval 문구로 확인을 대신합니다.")
+            if ans is not None and ans.strip().lower() != "y":
                 sys.exit("중단했습니다. 전송하지 않았습니다.")
         codex = find_codex()
         ver, flags = check_codex(codex)
@@ -396,6 +410,8 @@ def main():
         if errors or not answer.strip():
             print("[경고] 정상 답변을 받지 못했습니다: " + ("; ".join(errors)[:500] or f"종료 코드 {rc}"))
         print(f"저장: {out_dir}")
+        if errors or not answer.strip():
+            sys.exitcode = 1
     finally:
         shutil.rmtree(work, ignore_errors=True)
         print(f"임시 폴더 삭제: {'완료' if not work.exists() else '실패, 직접 지워 주세요 → ' + str(work)}")
@@ -403,3 +419,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    sys.exit(getattr(sys, "exitcode", 0))
