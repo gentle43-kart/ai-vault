@@ -20,6 +20,10 @@ v4 변경(2026-12-14, Astra 사전 검토에서 찾은 결함 수정): ① 외�
     ② 시각이 없어 빠진 줄, 시각 역순, 같은 시작 시각을 경고하고 timeline.md 머리에 적는다.
     ③ timeline.md에 설정 간격과 함께 실제로 고른 프레임 사이의 최대 간격을 적는다. 수정 전 판은 backup\\video_to_draft_v3_20261214.py.
 
+v5 변경(2026-12-14, Astra 제한 도입 작업 4): 처리 구간의 모든 프레임을 인접 프레임과 비교해 화면 변화 후보
+    (컷·급변·점진 전환·부분 변화)를 changes.md에 적고, timeline.md의 각 프레임 구간에도 그 구간의 변화 시각을 붙인다.
+    프레임 저장 방식과 기존 옵션은 그대로이며, --no-changes를 주면 v4와 같은 출력이 된다. 수정 전 판은 backup\\video_to_draft_v4_20261214.py.
+
 사용법 (이 파일이 있는 폴더에서):
     py -3.12 video_to_draft.py "영상경로.mp4"
     py -3.12 video_to_draft.py "영상경로.mp4" --interval 3 --scene-threshold 20
@@ -31,7 +35,8 @@ v4 변경(2026-12-14, Astra 사전 검토에서 찾은 결함 수정): ① 외�
 출력 (기본: output\\<영상이름>\\):
     frames\\fNNN_HH-MM-SS.png   저장 프레임(파일명의 시각은 영상 전체 기준)
     <영상이름>.txt / <영상이름>_문단.txt   video_to_script.py와 같은 형식의 전사본(구간 지정 시 이름에 _구간 표시)
-    timeline.md                프레임별 구간 + 해당 구간 전사
+    timeline.md                프레임별 구간 + 해당 구간 전사(+ 그 구간의 화면 변화 시각)
+    changes.md                 화면 변화 후보 목록(모든 프레임의 인접 차이 기준, v5)
 
 의존성: faster-whisper(및 그 의존 패키지 av, numpy). ffmpeg 별도 설치 불필요.
 주의: av 19.x는 faster-whisper 1.2.1과 맞지 않는다(2026-11-22 확인, 18.1.1 사용).
@@ -243,9 +248,173 @@ def transcribe_cohere(path: Path, model: str, start: float, end, work: Path):
     return segs, desc
 
 
+class ChangeDetector:
+    """모든 프레임의 인접 차이(64x36 회색조)로 화면 변화 후보를 찾는다(v5, 2026-12-14).
+    프레임을 시간순으로 feed()하고 finish()로 목록을 받는다. 영상을 한 번 읽으며 처리하므로 긴 영상도 메모리를 적게 쓴다.
+    G = 화면 전체 평균 차이(0~255), B = 화면을 6x8 칸으로 나눈 칸별 평균 차이의 최댓값(자막처럼 일부만 바뀔 때 커짐).
+    종류:
+      컷        한 프레임에서 G가 cut_th 이상이고, 앞 5프레임·뒤 5프레임 중앙값의 ratio배 이상
+      급변      앞은 조용하다가 크게 바뀌고 뒤에도 큰 움직임이 이어짐(충돌·흔들림 등). 1초 안에 이어진 변화는 한 묶음
+      점진 전환 여러 프레임(0.1초 이상)에 걸쳐 화면 전체가 바뀜(디졸브·확대 등). 구간 전후 G가 grad_th 이상
+      부분 변화 화면 일부가 바뀜(자막 교체·그래픽·가림 시작 등). 구간 전후 B가 part_th 이상이거나,
+                정지 화면(직전 2초 B 중앙값이 작음)에서 B가 still_th 이상이고 그 중앙값의 10배 이상
+    활동 판정은 지난 win초의 중앙값과 비교하므로, 계속 움직이는 화면(블랙박스 등) 안의 디졸브는 놓칠 수 있다.
+    기준값은 ①-4(58초 뉴스, 컷 12곳)와 ①-5 쟁점 4구간(Astra 2단계 결과)에 맞춰 정했다."""
+
+    def __init__(self, cut_th=20.0, ratio=4.0, floor=1.5, bfloor=6.0, win=2.0, gap=2, grad_th=8.0, part_th=25.0, still_th=7.0):
+        from collections import deque
+        self.cut_th, self.ratio, self.floor, self.bfloor, self.win, self.gap = cut_th, ratio, floor, bfloor, win, gap
+        self.grad_th, self.part_th, self.still_th = grad_th, part_th, still_th
+        self.hist = deque()   # 지난 win초의 (t, G, B)
+        self.pend = deque()   # 컷 판정에 뒤 프레임이 필요해 기다리는 후보
+        self.post = 5
+        self.prev = None
+        self.prev_t = None
+        self.run = None       # 진행 중인 활동 구간(점진·부분 변화)
+        self.events = []
+        self.n = 0
+
+    @staticmethod
+    def _bmax(a, b) -> float:
+        import numpy as np
+        return float(np.abs(a - b).astype(np.float32).reshape(6, 6, 8, 8).mean(axis=(1, 3)).max())
+
+    def feed(self, t: float, small) -> None:
+        """small: 64x36 회색조 int16 배열."""
+        import numpy as np
+        self.n += 1
+        if self.prev is None:
+            self.prev, self.prev_t = small, t
+            return
+        G = float(np.abs(small - self.prev).mean())
+        B = self._bmax(small, self.prev)
+        while self.hist and self.hist[0][0] < t - self.win:
+            self.hist.popleft()
+        gs = [h[1] for h in self.hist]
+        bs = [h[2] for h in self.hist]
+        gmed = float(np.median(gs)) if gs else 0.0
+        bmed = float(np.median(bs)) if bs else 0.0
+        pre5 = gs[-5:]
+        rpre = G / max(float(np.median(pre5)) if pre5 else 0.0, 0.5)
+        if G >= self.cut_th and rpre >= self.ratio:
+            self.pend.append({"t": t, "pt": self.prev_t, "G": G, "B": B, "post": []})
+        for p in self.pend:
+            if p["t"] < t:
+                p["post"].append(G)
+        while self.pend and len(self.pend[0]["post"]) >= self.post:
+            self._decide_cut(self.pend.popleft())
+        active = (G >= max(self.floor, 3 * gmed) or B >= max(self.bfloor, 3 * bmed)) \
+            and not (G >= self.cut_th and rpre >= self.ratio)
+        if active:
+            if self.run is None:
+                self.run = {"ref": self.prev, "pt": self.prev_t, "s": t, "e": t, "last": small, "miss": 0, "pk": G,
+                            "pkb": B, "bmed": bmed}
+            else:
+                self.run.update(e=t, last=small, miss=0)
+                self.run["pk"] = max(self.run["pk"], G)
+                self.run["pkb"] = max(self.run["pkb"], B)
+        elif self.run is not None:
+            self.run["miss"] += 1
+            if self.run["miss"] > self.gap:
+                self._close_run()
+        self.hist.append((t, G, B))
+        self.prev, self.prev_t = small, t
+
+    def _decide_cut(self, p) -> None:
+        import numpy as np
+        post = p["post"]
+        rboth = p["G"] / max(float(np.median(post)) if post else 0.0, 0.5)
+        kind = "컷" if rboth >= self.ratio else "급변"
+        last = self.events[-1] if self.events else None
+        if kind == "급변" and last and last["kind"] in ("급변", "컷") and p["t"] - last["e"] <= 1.0:
+            last.update(e=p["t"], cnt=last["cnt"] + 1, pk=max(last["pk"], p["G"]), pkb=max(last["pkb"], p["B"]))
+            return
+        self.events.append({"kind": kind, "pt": p["pt"], "s": p["t"], "e": p["t"], "pk": p["G"], "pkb": p["B"], "cnt": 1})
+
+    def _close_run(self) -> None:
+        r, self.run = self.run, None
+        import numpy as np
+        net_g = float(np.abs(r["last"] - r["ref"]).mean())
+        net_b = self._bmax(r["last"], r["ref"])
+        if net_g >= self.grad_th and r["e"] - r["s"] >= 0.1:
+            kind = "점진 전환"
+        elif net_b >= self.part_th or net_g >= self.grad_th or net_b >= max(self.still_th, 10 * r["bmed"]):
+            kind = "부분 변화"
+        else:
+            return
+        self.events.append({"kind": kind, "pt": r["pt"], "s": r["s"], "e": r["e"], "pk": r["pk"], "pkb": r["pkb"], "cnt": 1})
+
+    def finish(self):
+        while self.pend:
+            self._decide_cut(self.pend.popleft())
+        if self.run is not None:
+            self._close_run()
+        out = []
+        for e in sorted(self.events, key=lambda e: e["s"]):
+            last = out[-1] if out else None
+            if last and last["kind"] == "급변" and e["s"] - last["e"] <= 1.0:  # 급변 묶음 뒤 1초 안의 변화는 묶음에 넣음
+                last.update(e=max(last["e"], e["e"]), cnt=last["cnt"] + e["cnt"], pk=max(last["pk"], e["pk"]),
+                            pkb=max(last["pkb"], e["pkb"]))
+                continue
+            out.append(e)
+        return out
+
+
+def fmt_ms(sec: float) -> str:
+    """초 → 'HH:MM:SS.mmm'(화면 변화 목록용)."""
+    total_ms = int(round(sec * 1000))
+    h, rem = divmod(total_ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
+
+
+def change_label(e) -> str:
+    """timeline.md에 붙일 짧은 표기."""
+    span = f"~{fmt_ms(e['e'])}" if e["e"] > e["s"] else ""
+    extra = f", {e['cnt']}회" if e["kind"] == "급변" and e["cnt"] > 1 else ""
+    return f"{fmt_ms(e['s'])}{span} {e['kind']}{extra}"
+
+
+def write_changes(changes, frames, info, meta, path: Path) -> None:
+    """changes.md: 화면 변화 후보 목록."""
+    from collections import Counter
+    cnt = Counter(e["kind"] for e in changes)
+    span = (f"{vts.fmt_ts(info['start'])}~{vts.fmt_ts(info['end'])}" if info.get("end")
+            else f"전체({vts.fmt_ts(info['duration'])})")
+    lines = [
+        f"# 화면 변화 목록: {meta['title']}",
+        "",
+        f"- 원본: {meta['source']}",
+        f"- 처리 구간: {span}. 이 구간의 모든 프레임 {info.get('decoded', 0)}장을 인접 프레임과 비교했다(64x36 회색조).",
+        f"- 결과: 컷 {cnt['컷']}, 급변 {cnt['급변']}, 점진 전환 {cnt['점진 전환']}, 부분 변화 {cnt['부분 변화']} (합계 {len(changes)})",
+        "- 최대 차이: 인접 프레임의 화면 전체 평균 차이 / 6x8 칸 가운데 가장 많이 바뀐 칸의 평균 차이(0~255).",
+        "- 시각: '직전 프레임 → 첫 변화 프레임'(영상 전체 기준 PTS). 점진 전환·급변·부분 변화는 '~끝'까지가 변화 구간이다.",
+        "- 종류: 컷=한 프레임에서 화면 전체가 바뀜 / 급변=충돌·흔들림처럼 큰 변화가 이어짐(1초 안 연속분 묶음) / "
+        "점진 전환=디졸브·확대처럼 여러 프레임에 걸쳐 바뀜 / 부분 변화=자막 교체·그래픽·가림 시작처럼 화면 일부가 바뀜",
+        "- 한계: 기계 판정 후보다. 무엇이 바뀌었는지(자막 문구, 가림 방식)는 이 목록이 알려 주지 않으므로 해당 시각의 원본 화면에서 확인한다. "
+        "계속 움직이는 화면 안의 디졸브, 작은 글자 한두 개의 변화, 아주 옅은 블러는 놓칠 수 있다. "
+        "목록에 없다는 것이 변화가 없었다는 뜻은 아니다.",
+        "",
+        "| 번호 | 종류 | 직전 → 첫 변화 | 끝 | 최대 차이(전체/부분) | 가까운 저장 프레임 |",
+        "|---|---|---|---|---|---|",
+    ]
+    ft = [f["t"] for f in frames]
+    for k, e in enumerate(changes, 1):
+        near = ""
+        if frames:
+            j = min(range(len(ft)), key=lambda i: abs(ft[i] - e["s"]))
+            near = f"f{frames[j]['n']:03d} ({vts.fmt_ts(ft[j])})"
+        end = fmt_ms(e["e"]) if e["e"] > e["s"] else ""
+        kind = e["kind"] + (f"({e['cnt']}회)" if e["kind"] == "급변" and e["cnt"] > 1 else "")
+        lines.append(f"| {k} | {kind} | {fmt_ms(e['pt'])} → {fmt_ms(e['s'])} | {end} | {e['pk']:.1f} / {e['pkb']:.1f} | {near} |")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def extract_frames(src: Path, frames_dir: Path, interval: float, threshold: float,
-                   min_gap: float, max_frames: int, width: int, start: float = 0.0, end=None):
-    """장면 전환 + 최대 간격 기준으로 프레임 저장. start·end(초)를 주면 그 구간만 읽는다. 반환: (frames, info)."""
+                   min_gap: float, max_frames: int, width: int, start: float = 0.0, end=None, detect_changes=True):
+    """장면 전환 + 최대 간격 기준으로 프레임 저장. start·end(초)를 주면 그 구간만 읽는다. 반환: (frames, info).
+    detect_changes가 참이면 모든 프레임을 ChangeDetector에 넣고 info['changes']에 변화 후보를 담는다(v5)."""
     import av
     import numpy as np
 
@@ -267,6 +436,8 @@ def extract_frames(src: Path, frames_dir: Path, interval: float, threshold: floa
             c.seek(int(start * 1_000_000))  # 앞쪽 키프레임으로 건너뜀. 정확한 시작 위치는 아래에서 걸러 맞춘다
 
         frames, last_small, last_t = [], None, None
+        det = ChangeDetector() if detect_changes else None
+        decoded = 0
         for frame in c.decode(vs):
             if frame.time is None:
                 continue
@@ -276,6 +447,9 @@ def extract_frames(src: Path, frames_dir: Path, interval: float, threshold: floa
             if r_end and t > r_end:
                 break
             small = frame.reformat(width=64, height=36, format="gray").to_ndarray().astype(np.int16)
+            decoded += 1
+            if det is not None:
+                det.feed(t, small)
             reason, diff = None, 0.0
             if last_small is None:
                 reason = "시작"
@@ -301,7 +475,8 @@ def extract_frames(src: Path, frames_dir: Path, interval: float, threshold: floa
     head = (frames[0]["t"] - start) if frames else 0.0
     info = {"duration": duration, "size": f"{src_w}x{src_h}", "interval": interval, "min_gap": min_gap,
             "start": start, "end": r_end if (start > 0 or end) else None,
-            "max_gap": max(gaps) if gaps else None, "head_gap": head}
+            "max_gap": max(gaps) if gaps else None, "head_gap": head,
+            "decoded": decoded, "changes": det.finish() if det is not None else None}
     return frames, info
 
 
@@ -321,6 +496,10 @@ def build_timeline(frames, segments, info, meta, args, path: Path) -> None:
            f"처리 시작~첫 프레임 {info['head_gap']:.2f}초. 프레임 사이의 화면은 보지 않았다. "
            "저장 프레임에 없다는 것은 그 구간 전체에 없었다는 뜻이 아니며, 순간 노출·작은 글자는 원본에서 확인한다"]
           if info.get("max_gap") else []),
+        *([f"- 화면 변화: 모든 프레임의 인접 차이로 찾은 후보 {len(info['changes'])}곳(컷 "
+           f"{sum(e['kind'] == '컷' for e in info['changes'])}곳 포함)은 changes.md에 있고, 각 프레임 구간의 '화면 변화' 줄에도 적었다. "
+           "기계 판정 후보이므로 무엇이 바뀌었는지는 원본 화면에서 확인한다"]
+          if info.get("changes") is not None else []),
         f"- 생성 일시: {meta['extracted_at']}",
         "- 주의: " + ("외부 전사본의 화자 표기와 시각은 해당 서비스 값이며, 화면과 1~2초 어긋날 수 있다. 인명은 자막과 대조한다."
                      if meta.get("external") else "기계 전사본이며 화자 구분이 없다. 인용할 대사는 원 영상과 대조한다."),
@@ -339,6 +518,14 @@ def build_timeline(frames, segments, info, meta, args, path: Path) -> None:
         lines.append("")
         lines.append(f"![](frames/{fr['file']})")
         lines.append("")
+        if info.get("changes") is not None:
+            # 이 프레임 다음부터 다음 저장 프레임까지 생긴 변화(이 프레임을 만든 변화 자체는 제외)
+            inner = [e for e in info["changes"] if start < e["s"] < end]
+            if inner:
+                shown = "; ".join(change_label(e) for e in inner[:8])
+                more = f" 외 {len(inner) - 8}곳(changes.md)" if len(inner) > 8 else ""
+                lines.append(f"화면 변화(이 프레임 뒤~다음 저장 프레임 전, 저장 프레임에 없음): {shown}{more}")
+                lines.append("")
         lines.append(f"전사({vts.fmt_ts(start)}~{vts.fmt_ts(end)}):")
         for s in ongoing:
             lines.append(f"- ↳ 이어지는 발화 [{vts.fmt_ts(s[0])}] {s[2][:40]}…")
@@ -375,6 +562,8 @@ def main():
     p.add_argument("--start", help="처리 시작 시각(초, 분:초, 시:분:초). 긴 영상에서 쟁점 구간만 처리할 때")
     p.add_argument("--end", help="처리 끝 시각(같은 형식). 없으면 끝까지")
     p.add_argument("--transcript", help="외부 전사본(클로바노트 txt·srt 등). 주면 Whisper를 건너뛴다")
+    p.add_argument("--no-changes", action="store_true",
+                   help="화면 변화 목록(changes.md)을 만들지 않음(v4와 같은 출력)")
     args = p.parse_args()
 
     src = Path(args.source)
@@ -410,7 +599,8 @@ def main():
 
     print("[프레임 추출 중...]")
     frames, info = extract_frames(src, out_dir / "frames", args.interval, args.scene_threshold,
-                                  args.min_gap, args.max_frames, args.width, t_start, t_end)
+                                  args.min_gap, args.max_frames, args.width, t_start, t_end,
+                                  detect_changes=not args.no_changes)
     meta["duration"] = vts.fmt_ts(info["duration"])
     if ranged and not frames:
         sys.exit("지정한 구간에서 프레임을 찾지 못했습니다. 시각이 영상 길이 안인지 확인하세요.")
@@ -418,6 +608,11 @@ def main():
     for f in frames:
         by[f["reason"]] = by.get(f["reason"], 0) + 1
     print(f"  프레임 {len(frames)}장 저장 ({', '.join(f'{k} {v}' for k, v in by.items())})")
+    if info.get("changes") is not None:
+        write_changes(info["changes"], frames, info, meta, out_dir / "changes.md")
+        print(f"  화면 변화 후보 {len(info['changes'])}곳 → {out_dir / 'changes.md'}")
+    elif (out_dir / "changes.md").exists():
+        (out_dir / "changes.md").unlink()  # 이전 실행의 목록이 남아 새 결과로 오인되지 않게
 
     segments = []
     if args.no_transcribe:
