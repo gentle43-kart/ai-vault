@@ -16,6 +16,10 @@ v3 변경(2026-12-13): 기본 전사 엔진을 Whisper medium에서 Cohere Trans
     Cohere는 '80 녹음 전사'의 .venv와 전사 모듈을 cohere_clip.py로 빌려 쓴다. 남은 램이 8GB보다 적으면 Nano로 바뀐다.
     Whisper는 -m medium·-m large-v3로 계속 쓸 수 있다. Cohere의 시각은 약 10초 조각 단위라 Whisper보다 거칠다.
 
+v4 변경(2026-12-14, Astra 사전 검토에서 찾은 결함 수정): ① 외부 전사본 시각의 소수부를 보존하고 SRT는 실제 끝 시각을 쓴다.
+    ② 시각이 없어 빠진 줄, 시각 역순, 같은 시작 시각을 경고하고 timeline.md 머리에 적는다.
+    ③ timeline.md에 설정 간격과 함께 실제로 고른 프레임 사이의 최대 간격을 적는다. 수정 전 판은 backup\\video_to_draft_v3_20261214.py.
+
 사용법 (이 파일이 있는 폴더에서):
     py -3.12 video_to_draft.py "영상경로.mp4"
     py -3.12 video_to_draft.py "영상경로.mp4" --interval 3 --scene-threshold 20
@@ -69,8 +73,8 @@ def ts_file(sec: float) -> str:
 
 
 def parse_time(s: str) -> float:
-    """'90', '1:30', '01:02:03', '00:12:00.5' → 초. 형식이 틀리면 ValueError."""
-    parts = s.strip().split(":")
+    """'90', '1:30', '01:02:03', '00:12:00.5', '00:00:01,750' → 초. 형식이 틀리면 ValueError."""
+    parts = s.strip().replace(",", ".").split(":")
     if not 1 <= len(parts) <= 3:
         raise ValueError(s)
     vals = [float(x) for x in parts]
@@ -80,15 +84,17 @@ def parse_time(s: str) -> float:
     return sec
 
 
-_TIME = r"(\d{1,3}(?::\d{2}){1,2})(?:[.,]\d+)?"
+_TIME = r"(\d{1,3}(?::\d{2}){1,2}(?:[.,]\d+)?)"   # 소수부(밀리초)까지 잡는다(2026-12-14, 예전에는 버렸음)
 _RE_SPK = re.compile(rf"^\s*(\S.*?)\s+{_TIME}\s*$")            # 클로바노트: '참석자 1 00:03'
 _RE_LEAD = re.compile(rf"^\s*[\[(]?{_TIME}[\])]?\s+(\S.*)$")   # '[00:00:03] 본문' (video_to_script 전사본도 읽힘)
-_RE_SRT = re.compile(r"^(\d{2}:\d{2}:\d{2})[,.]\d+\s*-->\s*(\d{2}:\d{2}:\d{2})[,.]\d+")
+_RE_SRT = re.compile(r"^(\d{2}:\d{2}:\d{2}[,.]\d+)\s*-->\s*(\d{2}:\d{2}:\d{2}[,.]\d+)")
 
 
 def parse_external_transcript(path: Path):
     """클로바노트 등 외부 전사본(txt·srt)을 (start, end, text) 목록으로 읽는다. 반환: (segments, 설명).
-    지원 형식: ① '화자 시:분:초' 줄 다음에 본문 ② '[시:분:초] 본문' ③ SRT. 시각이 없으면 SystemExit."""
+    지원 형식: ① '화자 시:분:초' 줄 다음에 본문 ② '[시:분:초] 본문' ③ SRT. 시각이 없으면 SystemExit.
+    v4(2026-12-14): 소수부를 보존하고, SRT는 실제 끝 시각을 쓴다. 해석하지 못한 줄·역순·같은 시각은
+    경고로 출력하고 설명에도 적는다(timeline.md 머리에 남도록)."""
     raw = path.read_bytes()
     for enc in ("utf-8-sig", "cp949"):
         try:
@@ -99,19 +105,23 @@ def parse_external_transcript(path: Path):
     else:
         sys.exit(f"전사본의 문자 인코딩을 읽을 수 없습니다(UTF-8·CP949 아님): {path}")
     lines = text.splitlines()
-    items = []  # (start, text)
+    items = []    # (start, end 또는 None, text)
+    skipped = []  # (행 번호, 내용): 시각을 찾지 못해 버린 줄
     if any(_RE_SRT.match(l.strip()) for l in lines):
-        cur_t, buf = None, []
-        for l in lines + [""]:
-            m = _RE_SRT.match(l.strip())
+        cur, buf = None, []
+        for no, l in enumerate(lines + [""], 1):
+            s = l.strip()
+            m = _RE_SRT.match(s)
             if m:
-                cur_t, buf = parse_time(m.group(1)), []
-            elif l.strip() == "":
-                if cur_t is not None and buf:
-                    items.append((cur_t, " ".join(buf)))
-                cur_t, buf = None, []
-            elif cur_t is not None:
-                buf.append(l.strip())
+                cur, buf = (parse_time(m.group(1)), parse_time(m.group(2))), []
+            elif s == "":
+                if cur is not None and buf:
+                    items.append((cur[0], cur[1], " ".join(buf)))
+                cur, buf = None, []
+            elif cur is not None:
+                buf.append(s)
+            elif not s.isdigit():  # 번호 줄은 정상
+                skipped.append((no, s))
         kind = "SRT"
     else:
         spk_hits = 0
@@ -127,25 +137,43 @@ def parse_external_transcript(path: Path):
                     body.append(lines[i].strip())
                     i += 1
                 if body:
-                    items.append((t, f"{spk}: " + " ".join(body)))
+                    items.append((t, None, f"{spk}: " + " ".join(body)))
                     spk_hits += 1
                 prev_blank = True
                 continue
             m = _RE_LEAD.match(l)
             if m:
-                items.append((parse_time(m.group(1)), m.group(2).strip()))
+                items.append((parse_time(m.group(1)), None, m.group(2).strip()))
+            elif l.strip():
+                skipped.append((i + 1, l.strip()))
             prev_blank = not l.strip()
             i += 1
         kind = "화자·시각 줄 형식" if spk_hits else "[시각] 본문 형식"
     if not items:
         sys.exit("외부 전사본에서 시각이 붙은 발화를 찾지 못했습니다. 시각(00:03 또는 00:00:03)이 있는 형식으로 내보내 주세요. "
                  f"({path})")
+    starts = [x[0] for x in items]
+    backward = sum(1 for a, b in zip(starts, starts[1:]) if b < a)
+    same = len(starts) - len(set(starts))
     items.sort(key=lambda x: x[0])
     segs = []
-    for k, (t, tx) in enumerate(items):
-        end = min(items[k + 1][0], t + 15.0) if k + 1 < len(items) else t + 10.0  # 끝 시각이 없으므로 다음 발화 시작과 15초 중 짧은 쪽
-        segs.append((t, end, tx))
-    return segs, f"외부 전사본 {path.name} ({kind}, 발화 {len(segs)}개). 화자 표기와 시각은 해당 서비스 값이다"
+    for k, (t, e, tx) in enumerate(items):
+        if e is None or e < t:  # 끝 시각이 없으면 시작이 더 늦은 다음 발화와 15초 중 짧은 쪽으로 추정
+            nxt = next((x[0] for x in items[k + 1:] if x[0] > t), None)
+            e = min(nxt, t + 15.0) if nxt is not None else t + 10.0
+        segs.append((t, e, tx))
+    notes = [("끝 시각은 SRT 값" if kind == "SRT" else "끝 시각은 다음 발화 시작(최대 15초)으로 추정한 값")]
+    if skipped:
+        ex = ", ".join(f"{n}행 '{s[:20]}'" for n, s in skipped[:3])
+        notes.append(f"[경고] 시각이 없어 빠진 줄 {len(skipped)}개(예: {ex}). 원본 전사본에서 확인 필요")
+    if backward:
+        notes.append(f"[경고] 시각이 앞으로 돌아간 곳 {backward}곳(시각순으로 다시 정렬함)")
+    if same:
+        notes.append(f"[경고] 시작 시각이 같은 발화 {same}개(동시 발화 또는 중복 확인 필요)")
+    for n in notes[1:]:
+        print("  " + n)
+    return segs, (f"외부 전사본 {path.name} ({kind}, 발화 {len(segs)}개). 화자 표기와 시각은 해당 서비스 값이다. "
+                  + ". ".join(notes))
 
 
 def transcribe_range(path: str, model_size: str, language, start: float, end):
@@ -267,8 +295,13 @@ def extract_frames(src: Path, frames_dir: Path, interval: float, threshold: floa
             frames.append({"n": n, "t": t, "file": name, "reason": reason, "diff": diff})
             last_small, last_t = small, t
 
+    # 설정값이 아니라 실제로 고른 프레임 시각(PTS) 사이의 최대 간격을 잰다. 구간 끝까지의 공백도 포함한다(2026-12-14).
+    stops = [f["t"] for f in frames] + ([r_end] if r_end else [])
+    gaps = [(b - a, a, b) for a, b in zip(stops, stops[1:])]
+    head = (frames[0]["t"] - start) if frames else 0.0
     info = {"duration": duration, "size": f"{src_w}x{src_h}", "interval": interval, "min_gap": min_gap,
-            "start": start, "end": r_end if (start > 0 or end) else None}
+            "start": start, "end": r_end if (start > 0 or end) else None,
+            "max_gap": max(gaps) if gaps else None, "head_gap": head}
     return frames, info
 
 
@@ -282,8 +315,12 @@ def build_timeline(frames, segments, info, meta, args, path: Path) -> None:
         *([f"- 처리 구간: {vts.fmt_ts(info['start'])}~{vts.fmt_ts(info['end'])} (영상 전체가 아니다. 이 밖은 확인하지 않았다)"]
           if info.get("end") else []),
         f"- 전사: {meta['method']}",
-        f"- 프레임: {len(frames)}장 (장면 전환 임계값 {args.scene_threshold}, 최대 간격 {info['interval']:.1f}초, "
-        f"최소 간격 {info['min_gap']:.1f}초)",
+        f"- 프레임: {len(frames)}장 (장면 전환 임계값 {args.scene_threshold}, 설정 최대 간격 {info['interval']:.2f}초, "
+        f"설정 최소 간격 {info['min_gap']:.2f}초)",
+        *([f"- 실측 최대 간격: {info['max_gap'][0]:.2f}초 ({vts.fmt_ts(info['max_gap'][1])}~{vts.fmt_ts(info['max_gap'][2])}), "
+           f"처리 시작~첫 프레임 {info['head_gap']:.2f}초. 프레임 사이의 화면은 보지 않았다. "
+           "저장 프레임에 없다는 것은 그 구간 전체에 없었다는 뜻이 아니며, 순간 노출·작은 글자는 원본에서 확인한다"]
+          if info.get("max_gap") else []),
         f"- 생성 일시: {meta['extracted_at']}",
         "- 주의: " + ("외부 전사본의 화자 표기와 시각은 해당 서비스 값이며, 화면과 1~2초 어긋날 수 있다. 인명은 자막과 대조한다."
                      if meta.get("external") else "기계 전사본이며 화자 구분이 없다. 인용할 대사는 원 영상과 대조한다."),
