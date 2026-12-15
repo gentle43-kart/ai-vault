@@ -1609,3 +1609,9 @@ type: log
 - lint: wiki_lint.py에서 sources_bad 1건(상품판매방송규정 중복본 경로) 지적 → 기준본 경로로 교체 후 재실행에서 이 페이지 관련 지적 0
 - 재색인: reindex.request 생성
 - 커밋 대상 파일: SOURCE_REGISTRY.yaml, 0 wiki/쟁점/지역채널 커머스.md, 0 wiki/쟁점/SO 지역채널 보도 범위.md, 0 wiki/쟁점/_index.md, 0 wiki/조문/상품판매방송규정 제2조.md, 0 wiki/log.md(이 항목). 1 documents_md·3 source_raw는 .gitignore 대상이라 제외
+
+## [2026-12-15] fix | [[지역채널 커머스]] 7.3절에 CJ 전국 동일방송 추가 | Claude Opus 5.5
+- 근거: 사용자 대화 "cj 도 전국 동일방송이야"(2026-12-15). 노션 메모의 CJ "회신 대기중"을 대신하는 사용자 제공 사실로 한 줄 추가. 'CJ'가 현 LG헬로비전을 가리킨다는 점은 〔추론〕으로 표시
+- 독립 검증: 대조할 문서 출처가 없는 사용자 제공 한 줄이어서 하지 않음
+- 재색인: reindex.request 생성
+- 커밋 대상 파일: 0 wiki/쟁점/지역채널 커머스.md, 0 wiki/log.md(이 항목)
