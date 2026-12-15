@@ -1595,3 +1595,17 @@ type: log
 - lint: wiki_lint.py exit 0(broken_sources·broken_links·yaml_error·sources_bad·fm_missing·fm_bad_value·index_missing·orphans 모두 0). wiki_lint.py는 콘솔 인코딩(cp949) 때문에 출력 단계에서 멈추므로 `python -X utf8`로 실행함
 - 재색인: reindex.request 생성
 - 커밋 대상 파일: 0 wiki/문서/(새 문서 4건, _index.md, 규정집(2024), 임금피크제 세칙 제11호, 취업세칙 제8호, 보수규칙 제정안), 0 wiki/분석/외부 확인 대기.md, 0 wiki/쟁점/출장 이동시간과 근로시간.md, 0 wiki/log.md(이 항목). 1 documents_md·3 source_raw는 .gitignore 대상이라 제외
+
+## [2026-12-15] ingest | 지역채널 커머스(ICT 규제샌드박스 임시허가) 쟁점 페이지 신설 | Claude Opus 5.5
+- 승인: 사용자가 붙여 넣은 AI 작성 종합 보고서와 샌드박스 지정사례(bdSeq=1153)를 "검토하고, 위키 추가해줘" → 검토 보고(반영 목록 1~5, 1안) 뒤 사용자 "1~5번 반영"(2026-12-15)
+- 원본 추가(2.4절, 목록 1): 3 source_raw/기타_raw/지역채널 커머스_raw/에 웹 게시물 HTML 2건(ICT 규제샌드박스 승인사례 딜라이브·씨엠비 2026.5.14. 게시, KCTV 제주방송 이용자 고지 2026.9.21. 게시)을 curl로 저장(내용 수정 없음, 내려받은 사본과 바이트 동일 확인). 첨부 PDF(임시허가증 2026-2호·이용자고지문)는 내려받지 않음
+- 변환(6.7절): 1 documents_md/조직_md/지역채널 커머스/에 같은 이름의 .md 2건. 도구 BeautifulSoup get_text(본문 영역만, 줄 정리 외 수정 없음). 점검: 부가조건 1~9 연속, 깨진 글자 0
+- schema(①등급): SOURCE_REGISTRY.yaml v1.79→v1.80, 새 id regional_commerce_md·raw_regional_commerce 추가(classification: public, 사용자 기본값(public)에 따름, classification_confirmed 적지 않음). 백업 Claude outputs/schema_backup/SOURCE_REGISTRY_1.79_20261215.yaml. vault_check.py --skip-verify 위반 0
+- 생성(목록 2): [[지역채널 커머스]](정의·근거, 임시허가 부가조건 9개, 실증특례·임시허가 조건 비교, 상품판매방송규정 적용 범위 〔추론〕, 제도 경과, 쟁점 5개, 추가 확인 필요 7항목)
+- 갱신: [[SO 지역채널 보도 범위]] 5절 링크 1줄(목록 3), [[상품판매방송규정 제2조]] 4절 관련 쟁점 1줄(목록 4), 쟁점/_index.md 등재(목록 5)
+- 근거: 새 변환본 2건, 상품판매방송규정 제11호 기준본 변환본(제2조·제3조), 〔외부 자료〕 정책브리핑 2021.6.23., 서울경제 2023.5.31., 전자신문 2024.12.10.·2025.4.16.·2025.6.10., 뉴스핌 2025.4.14., 아시아경제 2026.5.6.·뉴시스 2026.5.22.(검색 결과 요약), 노션 「정리대기 > 지역 채널 커머스」 사용자 메모(2차 자료). 연합뉴스 3건은 접근 불가로 미확인
+- 붙여 넣은 보고서에서 정정한 내용(위키에 반영하지 않음): 2024.12. 중재안을 4억 원 유지로 쓴 것(실제 10억 원·교환송출 허용), 실증특례 매출 기준을 "제한"으로 쓴 것("우선"), 2023년 이후 매출 자료가 없다고 쓴 것, 개인정보보호배상책임보험을 부가조건으로 쓴 것(KCTV 고지사항). 나무위키 출처는 쓰지 않음
+- 독립 검증(6.2 9단계): 서브에이전트가 17개 항목(로컬 변환본 11, 웹 원문 6)을 대조. 불일치 0건, 문구 보충 4건(모두 본문 표현과 어긋나지 않아 수정 없음)
+- lint: wiki_lint.py에서 sources_bad 1건(상품판매방송규정 중복본 경로) 지적 → 기준본 경로로 교체 후 재실행에서 이 페이지 관련 지적 0
+- 재색인: reindex.request 생성
+- 커밋 대상 파일: SOURCE_REGISTRY.yaml, 0 wiki/쟁점/지역채널 커머스.md, 0 wiki/쟁점/SO 지역채널 보도 범위.md, 0 wiki/쟁점/_index.md, 0 wiki/조문/상품판매방송규정 제2조.md, 0 wiki/log.md(이 항목). 1 documents_md·3 source_raw는 .gitignore 대상이라 제외

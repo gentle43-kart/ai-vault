@@ -3,8 +3,8 @@
 # 읽는 주체: Claude(ingest·lint), 검색 색인기(search.db), MCP 서버(로컬·원격), ChatGPT
 # 수정 절차는 AGENTS.md 2.1절을 따른다(①직접 반영 ②승인 후 Claude 반영 ③개별 승인). 다른 AI는 수정하지 않는다.
 
-version: "1.79"
-updated: 2026-12-10
+version: "1.80"
+updated: 2026-12-15
 root: "J:/AI 자료"
 
 # ── 필드 정의 ─────────────────────────────────────────────
@@ -1202,6 +1202,29 @@ sources:
     searchable: false
     ingest: none
     classification: public
+
+  # ── 지역채널 커머스 임시허가 자료 (2026-12-15 추가) ──
+  - id: regional_commerce_md
+    path: "1 documents_md/조직_md/지역채널 커머스/"
+    layer: normalized
+    type: internal_doc
+    ingest: wiki
+    raw_source: "3 source_raw/기타_raw/지역채널 커머스_raw/"
+    classification: public
+    notes: >
+      SO 지역채널 커머스 방송 서비스 임시허가 관련 웹 게시물 2건의 md 변환본(2026-12-15 사용자 승인 반영 목록 1번, Claude 저장·변환).
+      ICT 규제샌드박스 승인사례(딜라이브·씨엠비, 2026.5.14. 게시, 부가조건 9개)와 KCTV 제주방송 이용자 고지(2026.9.21. 게시, 유효기간 2026.10.1.~2028.9.30.).
+      BeautifulSoup get_text로 본문 영역만 뽑았고 내용은 고치지 않음. 첨부 PDF(임시허가증·이용자고지문)는 내려받지 않음. 사용자 기본값(public)에 따름.
+
+  - id: raw_regional_commerce
+    path: "3 source_raw/기타_raw/지역채널 커머스_raw/"
+    layer: canonical_raw
+    type: internal_doc
+    searchable: false
+    ingest: none
+    classification: public
+    notes: >
+      regional_commerce_md의 원본. 2026-12-15 curl로 저장한 HTML 그대로(내용 수정 없음).
 
   # ── 작성 예시 (1 documents_md/작성예시_md, 3 source_raw/작성예시_raw) ──
   - id: drafting_examples
