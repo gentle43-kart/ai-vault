@@ -1651,3 +1651,18 @@ type: log
 - lint: wiki_lint.py에서 두 페이지의 sources_bad·broken_sources 2건(출처가 대화 붙여넣기라 로컬 경로 없음). 원문 보관 방식은 사용자 승인 대기
 - 재색인: reindex.request 생성
 - 커밋 대상 파일: 0 wiki/문서/대구사무소 관할 방송사업자 실무자 연락처.md, 0 wiki/문서/지상파 라디오 채널명(허가 명칭과 라디오심의팀 표기).md, 0 wiki/문서/_index.md, 0 wiki/쟁점/심의안건 작성 방식.md, 0 wiki/log.md(이 항목)
+
+## [2026-12-17] ingest | 관할 사업자 대표자 표 점검·반영, 사용자 제공 표 3건 원문 보관 | Claude Opus 5.5
+- 승인: 점검 보고의 반영안 1~3번에 사용자 "1~3번 모두 반영"(2026-12-17)
+- 변환본 추가(6.7절, 반영안 3번): 1 documents_md/조직_md/대구사무소 관할 사업자/ 에 3건. 연락처·대표자 원표는 대화 붙여넣기 원문을 그대로 저장, 라디오 채널명 원표는 위키 표 76행에서 원표 형식(탭 구분, 행 순서, "한국방송공사 " 뒤 공백)으로 재구성. 내용 수정 없음, 원본 파일 없음
+- 신설(반영안 1·2번): [[대구사무소 관할 방송사업자 방송국명·대표자]]. 공문 수신 명칭 줄 어긋남 9행 교정(KBS안동·포항, 안동·포항MBC, 라디오 5개사), 대표자 변경 확인 10곳(KBS 3, 대구CBS, 대구불교, 대구교통방송, SK브로드밴드), 확인 필요(LG헬로비전·HCN·포항극동·TBC), 미확인 나머지
+- 근거: 경북매일 KBS 인사(2026-12-14, 원문 열람), 한국기자협회 대구CBS 인사, 불교신문, 이코노믹포스트(TBN), 뉴데일리(SK 인사), 네이트·데일리안(LG헬로비전), 비즈워치(HCN), 대구·포항극동방송 홈페이지(직접 열람), 매일신문(대구MBC 2024 취임). 웹 검색 요약만 본 기사는 본문에 근거 수준을 표시
+- 갱신: [[대구사무소 관할 방송사업자 실무자 연락처]]·[[지상파 라디오 채널명(허가 명칭과 라디오심의팀 표기)]] sources를 새 변환본으로 교체, registry_id 기재, 대표자 페이지 링크. 문서/_index.md 1줄
+- lint: wiki_lint.py exit 0(앞 항목의 sources_bad·broken_sources 2건 해소)
+- 재색인: reindex.request 생성
+- 커밋 대상 파일: 위 변환본 3건, 0 wiki/문서/대구사무소 관할 방송사업자 방송국명·대표자.md, 0 wiki/문서/대구사무소 관할 방송사업자 실무자 연락처.md, 0 wiki/문서/지상파 라디오 채널명(허가 명칭과 라디오심의팀 표기).md, 0 wiki/문서/_index.md, SOURCE_REGISTRY.yaml, Claude outputs/schema_backup/SOURCE_REGISTRY_v1.81_20261217.yaml, 0 wiki/log.md(이 항목과 아래 schema 항목)
+
+## [2026-12-17] schema | SOURCE_REGISTRY.yaml v1.81→v1.82: 대구사무소 관할 사업자 자료 3개 id 추가 | Claude Opus 5.5
+- 등급: ①(새 id 추가). 폴더 항목 daegu_office_operators_md는 classification: internal(실무자 개인 연락처), classification_confirmed 미기재. 파일 단위 daegu_office_ceo_table_md·radio_channel_names_md는 public·confirmed·remote_allowed true로, 사용자 기본값(public)에 따름(개인정보 없음). 승인 발언: "1~3번 모두 반영"(2026-12-17)
+- 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.81_20261217.yaml
+- 검증: vault_check.py --skip-verify exit_reasons 없음

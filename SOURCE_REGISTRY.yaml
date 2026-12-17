@@ -3,7 +3,7 @@
 # 읽는 주체: Claude(ingest·lint), 검색 색인기(search.db), MCP 서버(로컬·원격), ChatGPT
 # 수정 절차는 AGENTS.md 2.1절을 따른다(①직접 반영 ②승인 후 Claude 반영 ③개별 승인). 다른 AI는 수정하지 않는다.
 
-version: "1.81"
+version: "1.82"
 updated: 2026-12-17
 root: "J:/AI 자료"
 
@@ -1202,6 +1202,38 @@ sources:
     searchable: false
     ingest: none
     classification: public
+
+  # ── 대구사무소 관할 방송사업자 자료 (2026-12-17 추가) ──
+  - id: daegu_office_operators_md
+    path: "1 documents_md/조직_md/대구사무소 관할 사업자/"
+    layer: normalized
+    type: internal_doc
+    ingest: wiki
+    classification: internal
+    notes: >
+      사용자가 2026-12-17 대화에 붙여 넣은 표 3건을 Claude가 내용 수정 없이 텍스트로 저장한 것(원본 파일 없음, raw_source 없음).
+      폴더 기본 등급은 internal(실무자 개인 휴대전화·이메일 포함). 아래 파일 단위 항목 2건은 개인정보가 없어 public.
+      위키: 대구사무소 관할 방송사업자 실무자 연락처, 대구사무소 관할 방송사업자 방송국명·대표자, 지상파 라디오 채널명(허가 명칭과 라디오심의팀 표기).
+
+  - id: daegu_office_ceo_table_md
+    path: "1 documents_md/조직_md/대구사무소 관할 사업자/대구사무소 관할 방송사업자 방송국명·대표자명(사용자 제공 원표).md"
+    layer: normalized
+    type: internal_doc
+    ingest: wiki
+    classification: public
+    classification_confirmed: true
+    remote_allowed: true
+    notes: "관할 사업자 방송국명·공문 수신 명칭·대표명 원표(2026-12-17). 원표에 줄 어긋남과 수정 전 대표명이 있으며, 점검 결과는 위키 페이지에 있음. 사용자 기본값(public)에 따름"
+
+  - id: radio_channel_names_md
+    path: "1 documents_md/조직_md/대구사무소 관할 사업자/지상파 라디오 채널명(허가·라디오심의팀, 사용자 제공 원표).md"
+    layer: normalized
+    type: internal_doc
+    ingest: wiki
+    classification: public
+    classification_confirmed: true
+    remote_allowed: true
+    notes: "KBS 라디오 76개 채널의 허가 명칭과 라디오심의팀 관행 표기 원표(2026-12-17). 사용자 기본값(public)에 따름"
 
   # ── 지역채널 커머스 임시허가 자료 (2026-12-15 추가) ──
   - id: regional_commerce_md
