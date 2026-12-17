@@ -1642,3 +1642,12 @@ type: log
 - 변경: regional_commerce_md notes에 임시허가증 OCR 변환본 2건과 OCR 오류 안내, raw_regional_commerce notes에 하위 폴더 임시허가증(2026-05-06)/ 16건과 이동·대조 결과 추가. path·보안 필드 변경 없음. version·updated 갱신
 - 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.80_20261217.yaml
 - 검증: vault_check.py --skip-verify registry·csv 위반 0
+
+## [2026-12-17] ingest | 사용자 제공 표 2건으로 문서 페이지 2개 신설(관할 사업자 연락처, 라디오 채널명) | Claude Opus 5.5
+- 요청: 사용자 "이 내용 위키저장해줘"(대구사무소 관할 방송사업자별 실무자 연락처, 2026년 말 기준), "이 내용도 위키 추가"(지상파 라디오 채널명 허가 명칭·라디오심의팀 표기)(2026-12-17)
+- 신설: [[대구사무소 관할 방송사업자 실무자 연락처]](classification: internal. 방송사 실무자 개인 휴대전화·이메일 포함, 8절 개인정보 규정의 민원인·출연자·제보자에는 해당하지 않으나 원격 제공을 막기 위해 internal), [[지상파 라디오 채널명(허가 명칭과 라디오심의팀 표기)]](KBS 76개 채널, 행 수 스크립트로 확인)
+- 갱신: 문서/_index.md 2줄, [[심의안건 작성 방식]] 9절 관련 항목에 채널명 페이지 연결
+- 원표에서 줄이 어긋난 곳(LG헬로·HCN 담당자와 번호 대응)은 〔추론〕으로 표시, 철자·이메일은 원표 그대로
+- lint: wiki_lint.py에서 두 페이지의 sources_bad·broken_sources 2건(출처가 대화 붙여넣기라 로컬 경로 없음). 원문 보관 방식은 사용자 승인 대기
+- 재색인: reindex.request 생성
+- 커밋 대상 파일: 0 wiki/문서/대구사무소 관할 방송사업자 실무자 연락처.md, 0 wiki/문서/지상파 라디오 채널명(허가 명칭과 라디오심의팀 표기).md, 0 wiki/문서/_index.md, 0 wiki/쟁점/심의안건 작성 방식.md, 0 wiki/log.md(이 항목)
