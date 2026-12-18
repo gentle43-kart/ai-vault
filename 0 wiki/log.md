@@ -1666,3 +1666,10 @@ type: log
 - 등급: ①(새 id 추가). 폴더 항목 daegu_office_operators_md는 classification: internal(실무자 개인 연락처), classification_confirmed 미기재. 파일 단위 daegu_office_ceo_table_md·radio_channel_names_md는 public·confirmed·remote_allowed true로, 사용자 기본값(public)에 따름(개인정보 없음). 승인 발언: "1~3번 모두 반영"(2026-12-17)
 - 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.81_20261217.yaml
 - 검증: vault_check.py --skip-verify exit_reasons 없음
+
+## [2026-12-18] update | [[지역채널 커머스]] 2.3.2절에 부관 설명 추가 | Claude Opus 5.5
+- 근거: 사용자 "위 내용도 위키 반영해줘"(2026-12-18). 붙여 넣은 내용은 12-17 대화 답변(위반 시 적용 규정 검토, 허가증 검토 보고)으로, 12-17 ingest 때 2.3.1~2.3.5절·2.4절·현재 요지에 이미 반영되어 있음을 대조로 확인. 새로 더한 것은 부가조건의 행정법상 성격(부관) 한 줄뿐
+- 갱신: 2.3.2절 2번에 「행정기본법」 제17조 제1항·제4항 인용과 〔추론〕(내용상 부담에 가까움), sources에 법령 MCP 행정기본법 제17조(시행 2026.3.19. 판, 조회일 2026-12-18), updated·현재 요지 기준일 12-18
+- 독립 검증: 바꾼 줄이 1줄이고 법령 MCP 원문과 직접 대조했으므로 하지 않음
+- 재색인: reindex.request 생성
+- 커밋 대상 파일: 0 wiki/쟁점/지역채널 커머스.md, 0 wiki/log.md(이 항목)
