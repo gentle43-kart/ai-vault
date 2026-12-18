@@ -1673,3 +1673,20 @@ type: log
 - 독립 검증: 바꾼 줄이 1줄이고 법령 MCP 원문과 직접 대조했으므로 하지 않음
 - 재색인: reindex.request 생성
 - 커밋 대상 파일: 0 wiki/쟁점/지역채널 커머스.md, 0 wiki/log.md(이 항목)
+
+## [2026-12-18] ingest | 한국기자협회 보도준칙·윤리강령 17건 재수집본으로 지침_md 교체 | Claude Opus 5.5
+- 승인: 사용자 "검토/반영해줘"를 모호한 표현으로 보고 검토 보고(반영 목록 1~4)를 먼저 함 → 사용자 "1~4번 모두 반영"(2026-12-18). 2번(구본 이동)은 반영 중 `검토_md/_처리완료/`도 검색 대상(review_md)임을 확인해 다시 물었고, 사용자 "옮기고 중복본 등록"(2026-12-18)
+- 자료: 바탕화면 `2026-12-18_한국기자협회_보도준칙_윤리강령_모음.md`(Antigravity/Gemini가 협회 웹페이지 17건 본문을 옮긴 2차 자료, public). 구본 `한국기자협회_보도준칙_자료목록 261001.md`와 단어 단위 비교 일치율 95.9%
+- 원문 대조(web-fetch, journalist.or.kr p_num=20·26·11·12·25·5): 새 파일 쪽이 맞음. 국가아동권리보장원, 신용회복위원회 ☎1375, 성평등가족부, 자살예방 보도준칙 4.0 원칙1-3)·4) 설명문, 아동학대 기준 가.~마. 번호. 장애인 기준 전문의 "보호하고자 을 마련하였고"는 웹페이지 원문의 누락. 구본은 마약류 기준 본문이 두 번 들어 있었음. 17건 전체 줄 단위 대조는 하지 않음
+- 추가(목록 1): 1 documents_md/지침_md/한국기자협회_보도준칙_윤리강령_모음 261218.md. 본문은 원본과 같고 머리말에 자료 성격·대조 범위·언론인 트라우마 가이드북 1.0 PDF 링크(구본에만 있던 항목) 3줄 추가
+- 이동(목록 2, 2.2절): 구본 → 1 documents_md/검토_md/_처리완료/2026-12-18 한국기자협회 보도준칙/. 내용 변경·삭제 없음. 중복본 등록은 아래 schema 항목
+- 갱신(목록 3): [[재난방송]] sources에 새 파일 추가, 6절 재난보도준칙 제11조 인용 괄호에 새 파일과 문언이 같다고 적음(제11조 대조 확인), updated 12-18
+- lint: wiki_lint.py(-X utf8) exit 0. [[재난방송]] 관련 항목은 기존 비대칭 링크(_nonrecip)뿐
+- 재색인: reindex.request 생성
+- 커밋 대상 파일: 0 wiki/쟁점/재난방송.md, SOURCE_REGISTRY.yaml, Claude outputs/schema_backup/SOURCE_REGISTRY_v1.82_20261218.yaml, 0 wiki/log.md(이 항목과 아래 schema 항목). 1 documents_md/는 git 제외 폴더
+
+## [2026-12-18] schema | SOURCE_REGISTRY.yaml v1.82→v1.83: 한국기자협회 보도준칙 구본 중복본 지정 | Claude Opus 5.5
+- 등급: ②(review_md 경로 안의 파일 단위 중복본 지정, canonical: false·duplicate_of: guidelines·searchable: false). 승인: 사용자 "옮기고 중복본 등록"(2026-12-18)
+- 변경: 새 id review_md_kja_codes_261001_dup 추가. ①등급 정정으로 guidelines notes의 웹페이지 본문 예시 파일명을 새 파일명으로 바꿈(구본이 지침_md에서 옮겨졌기 때문). version·updated 갱신
+- 백업: Claude outputs/schema_backup/SOURCE_REGISTRY_v1.82_20261218.yaml
+- 검증: vault_check.py --skip-verify registry·csv 위반 0, exit_reasons 없음
